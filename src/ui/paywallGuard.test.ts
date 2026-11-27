@@ -8,11 +8,12 @@ const read = (...p: string[]) => readFileSync(join(root, ...p), "utf8");
 // The paywall belongs to the print action alone. These guards read the source so a later change
 // cannot quietly put it in front of browsing, queue building or the calibration test sheet.
 describe("where the paywall can open", () => {
-  it("opens from the print screen only, through the gate, before any PDF is built", () => {
+  it("opens from the print gate and from Settings only, the print gate running before any PDF is built", () => {
     const users = readdirSync(join(root, "app"))
       .filter((f) => /\.tsx$/.test(f))
       .filter((f) => read("app", f).includes('"/paywall"'));
-    expect(users).toEqual(["print.tsx"]);
+    // Two doors, one paywall: the print gate and the upgrade control in Settings.
+    expect(users).toEqual(["print.tsx", "settings.tsx"]);
 
     const print = read("app", "print.tsx");
     const gate = print.indexOf("printGate(");

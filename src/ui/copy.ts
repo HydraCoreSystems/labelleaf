@@ -111,7 +111,9 @@ export const COPY = {
     title: "LabelLeaf Unlimited",
     // needed is the size of the run that was blocked, left is what the free count still holds.
     body: (left: number, needed: number | null) =>
-      needed === null
+      needed === null && left > 0
+        ? `Your first ${FREE_LABELS} printed labels are free and you have ${left} left. LabelLeaf Unlimited removes the limit.`
+        : needed === null
         ? `Your first ${FREE_LABELS} printed labels were free. Keep printing with a plan.`
         : `Your first ${FREE_LABELS} printed labels were free. This run has ${needed} and you have ${left} left. Keep printing with a plan.`,
     everything: "Every feature works the same, free or not.",
@@ -142,7 +144,7 @@ export const COPY = {
     free: (left: number) => `Free plan. ${left} of ${FREE_LABELS} free labels left.`,
     active: "LabelLeaf Unlimited is active. Print as many labels as you like.",
     manage: "Manage subscription",
-    seePlans: "See plans",
+    upgrade: "See Unlimited plans",
   },
 
   calibrate: {

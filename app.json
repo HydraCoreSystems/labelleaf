@@ -11,7 +11,8 @@
       "bundleIdentifier": "com.gatheringmoss.labelleaf",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "buildNumber": "2"
     },
     "android": {
       "adaptiveIcon": {

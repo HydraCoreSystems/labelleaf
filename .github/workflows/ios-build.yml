@@ -1,0 +1,385 @@
+name: iOS Build and Upload
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Build number (CFBundleVersion); must match ios.buildNumber in app.json"
+        required: true
+        default: "2"
+        type: string
+      upload:
+        description: "Upload to App Store Connect once the symbol gate passes (off = build and gate only)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  BUNDLE_ID: com.gatheringmoss.labelleaf
+  PROFILE_NAME: LabelLeaf App Store
+
+jobs:
+  build:
+    # Expo SDK 58 native modules require Xcode 27 or newer. The build must ship React Native 0.88.1,
+    # which restores RCTStatusBarAppearance and avoids the launch crash the sibling apps hit.
+    runs-on: xcode-27
+    timeout-minutes: 75
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest stable Xcode on the image
+        run: |
+          set -euo pipefail
+          # Only plain release installs such as Xcode_26.1.app. Beta and RC installs are skipped.
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app | grep -E '^/Applications/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -n 1)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "No stable Xcode install found on this image" >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          echo "Selected: $XCODE_APP"
+          xcodebuild -version
+          MAJOR="$(xcodebuild -version | head -n 1 | sed -E 's/^Xcode ([0-9]+).*/\1/')"
+          if [ "$MAJOR" -lt 27 ]; then
+            echo "::error::Xcode $MAJOR selected; expo-modules-jsi needs Xcode 27 or newer" >&2
+            exit 1
+          fi
+          {
+            echo "### Xcode selected"
+            echo '```'
+            echo "$XCODE_APP"
+            xcodebuild -version
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          # The Expo CLI for SDK 58 requires Node 22.13 or newer.
+          node-version: "22"
+          # No dependency cache: every build installs from the lockfile alone.
+
+      - name: Install dependencies from the lockfile, nothing reused
+        run: |
+          set -euo pipefail
+          rm -rf node_modules ios
+          npm ci
+
+      - name: Record Expo package alignment
+        run: |
+          set -uo pipefail
+          {
+            echo "### Expo package versions"
+            echo '```'
+            for P in expo expo-modules-core expo-modules-jsi expo-file-system react-native; do
+              printf '%-18s %s\n' "$P" "$(node -p "require('./node_modules/$P/package.json').version")"
+            done
+            echo '```'
+            echo "### npx expo install --check"
+            echo '```'
+            # Reports only: it exits non-zero whenever a newer SDK 58 patch exists.
+            if CI=1 npx expo install --check 2>&1; then echo "(exit 0)"; else echo "(exit $?)"; fi
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(node -p "require('./node_modules/react-native/package.json').version")" = "0.88.1"
+          test "$(node -p "require('./node_modules/expo-modules-core/package.json').version")" = "58.0.30"
+
+      - name: Expo prebuild (iOS)
+        env:
+          CI: "1"
+        # --no-install leaves CocoaPods to the dedicated pod install step below.
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Pod install
+        working-directory: ios
+        run: pod install
+
+      - name: Set build number from workflow input
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          case "$BUILD_NUMBER" in
+            ''|*[!0-9]*) echo "build_number must be a positive integer" >&2; exit 1 ;;
+          esac
+          CONFIGURED="$(node -p "require('./app.json').expo.ios.buildNumber")"
+          if [ "$CONFIGURED" != "$BUILD_NUMBER" ]; then
+            echo "::error::build_number $BUILD_NUMBER does not match ios.buildNumber $CONFIGURED in app.json" >&2
+            exit 1
+          fi
+          PLIST="$(ls ios/*/Info.plist | head -n 1)"
+          echo "Info.plist: $PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST"
+          ACTUAL="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")"
+          if [ "$ACTUAL" != "$BUILD_NUMBER" ]; then
+            echo "CFBundleVersion readback mismatch: $ACTUAL" >&2
+            exit 1
+          fi
+          echo "CFBundleVersion is now $ACTUAL"
+
+      - name: Import distribution certificate into temporary keychain
+        env:
+          DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/labelleaf-signing.keychain-db"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          CERT_PATH="$RUNNER_TEMP/dist_cert.p12"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          echo "KEYCHAIN_PASSWORD=$KEYCHAIN_PASSWORD" >> "$GITHUB_ENV"
+
+          printf '%s' "$DIST_CERT_P12_BASE64" | base64 --decode > "$CERT_PATH"
+
+          EXPECTED_BYTES=3093
+          ACTUAL_BYTES="$(wc -c < "$CERT_PATH" | tr -d ' ')"
+          echo "Decoded certificate file size: $ACTUAL_BYTES bytes"
+          if [ "$ACTUAL_BYTES" != "$EXPECTED_BYTES" ]; then
+            echo "::error::Stored certificate value is bad: decoded $ACTUAL_BYTES bytes, expected $EXPECTED_BYTES"
+            exit 1
+          fi
+          export DIST_CERT_PASSWORD
+          if openssl pkcs12 -in "$CERT_PATH" -noout -passin env:DIST_CERT_PASSWORD >/dev/null 2>&1; then
+            echo "openssl parse: ok (plain)"
+          elif openssl pkcs12 -legacy -provider default -provider legacy -in "$CERT_PATH" -noout -passin env:DIST_CERT_PASSWORD >/dev/null 2>&1; then
+            echo "openssl parse: ok (legacy provider)"
+          else
+            echo "::error::Stored certificate value is bad: openssl could not parse the file with the stored password (plain and legacy both failed)"
+            exit 1
+          fi
+          echo "Stored certificate value verified at $ACTUAL_BYTES bytes"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$DIST_CERT_PASSWORD" -A -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          rm -f "$CERT_PATH"
+
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -c "Apple Distribution" \
+            || { echo "No Apple Distribution identity found after import" >&2; exit 1; }
+
+      - name: Fetch and install provisioning profile, read team ID
+        env:
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          KEY_DIR="$HOME/.appstoreconnect/private_keys"
+          KEY_FILE="$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          mkdir -p "$KEY_DIR"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          # Short lived ES256 JWT (10 minutes), signed with the same key the upload step uses.
+          JWT="$(KEY_FILE="$KEY_FILE" node -e '
+            const crypto = require("crypto");
+            const fs = require("fs");
+            const b64u = (b) => Buffer.from(b).toString("base64url");
+            const now = Math.floor(Date.now() / 1000);
+            const header = { alg: "ES256", kid: process.env.ASC_KEY_ID, typ: "JWT" };
+            const payload = { iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 600, aud: "appstoreconnect-v1" };
+            const input = b64u(JSON.stringify(header)) + "." + b64u(JSON.stringify(payload));
+            const sig = crypto.sign("sha256", Buffer.from(input), {
+              key: fs.readFileSync(process.env.KEY_FILE),
+              dsaEncoding: "ieee-p1363",
+            });
+            process.stdout.write(input + "." + b64u(sig));
+          ')"
+          echo "::add-mask::$JWT"
+
+          RESPONSE="$RUNNER_TEMP/profiles-response.json"
+          curl -sS --fail-with-body -G "https://api.appstoreconnect.apple.com/v1/profiles" \
+            -H "Authorization: Bearer $JWT" \
+            --data-urlencode "filter[name]=$PROFILE_NAME" \
+            --data-urlencode "filter[profileState]=ACTIVE" \
+            --data-urlencode "include=bundleId" \
+            --data-urlencode "limit=200" \
+            -o "$RESPONSE"
+
+          # Keep only an exact name match, ACTIVE, for this bundle ID. Newest expiry wins.
+          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+          PROFILE_PLIST="$RUNNER_TEMP/profile.plist"
+          RESPONSE="$RESPONSE" PROFILE_PATH="$PROFILE_PATH" node -e '
+            const fs = require("fs");
+            const body = JSON.parse(fs.readFileSync(process.env.RESPONSE, "utf8"));
+            const bundles = {};
+            for (const inc of body.included || []) {
+              if (inc.type === "bundleIds") bundles[inc.id] = inc.attributes.identifier;
+            }
+            const matches = (body.data || []).filter((p) => {
+              const rel = p.relationships && p.relationships.bundleId && p.relationships.bundleId.data;
+              return p.attributes.name === process.env.PROFILE_NAME
+                && p.attributes.profileState === "ACTIVE"
+                && rel && bundles[rel.id] === process.env.BUNDLE_ID;
+            });
+            if (matches.length === 0) {
+              console.error("No ACTIVE profile named " + process.env.PROFILE_NAME + " for " + process.env.BUNDLE_ID);
+              process.exit(1);
+            }
+            matches.sort((a, b) => String(b.attributes.expirationDate).localeCompare(String(a.attributes.expirationDate)));
+            fs.writeFileSync(process.env.PROFILE_PATH, Buffer.from(matches[0].attributes.profileContent, "base64"));
+          '
+          rm -f "$RESPONSE"
+
+          security cms -D -i "$PROFILE_PATH" > "$PROFILE_PLIST"
+          PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_PLIST")"
+          ACTUAL_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_PLIST")"
+          TEAM_ID="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$PROFILE_PLIST")"
+
+          if [ "$ACTUAL_NAME" != "$PROFILE_NAME" ]; then
+            echo "Installed profile is named '$ACTUAL_NAME', expected '$PROFILE_NAME'" >&2
+            exit 1
+          fi
+          if [ -z "$TEAM_ID" ]; then
+            echo "Could not read team ID from provisioning profile" >&2
+            exit 1
+          fi
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          echo "PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
+          rm -f "$PROFILE_PATH" "$PROFILE_PLIST"
+          echo "Installed profile: $ACTUAL_NAME"
+
+      - name: Archive
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(ls -d ios/*.xcworkspace | head -n 1)"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          echo "Workspace: $WORKSPACE  Scheme: $SCHEME"
+          xcodebuild archive \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LabelLeaf.xcarchive" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN_PATH" \
+            -quiet 2>&1 | tee "$RUNNER_TEMP/archive.log"
+
+      - name: Export IPA
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>${TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>signingCertificate</key>
+            <string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${BUNDLE_ID}</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+            <key>uploadSymbols</key>
+            <true/>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/LabelLeaf.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -quiet 2>&1 | tee "$RUNNER_TEMP/export.log"
+          IPA="$(ls "$RUNNER_TEMP"/export/*.ipa | head -n 1)"
+          echo "IPA_PATH=$IPA" >> "$GITHUB_ENV"
+          echo "Exported: $IPA"
+
+      - name: Confirm finished IPA identity
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report" "$RUNNER_TEMP/plist"
+          unzip -q -o "$IPA_PATH" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/plist"
+          PLIST="$(ls "$RUNNER_TEMP"/plist/Payload/*.app/Info.plist)"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")"
+          ACTUAL_BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")"
+          IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$PLIST")"
+          echo "bundle $IDENTIFIER version $VERSION build $ACTUAL_BUILD" | tee "$RUNNER_TEMP/report/identity.txt"
+          test "$IDENTIFIER" = "$BUNDLE_ID"
+          EXPECTED_VERSION="$(node -p "require('./app.json').expo.version")"
+          test "$VERSION" = "$EXPECTED_VERSION"
+          test "$ACTUAL_BUILD" = "$BUILD_NUMBER"
+
+      - name: Symbol check on the finished IPA (gate)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          python3 scripts/check_ipa_symbols.py "$IPA_PATH" --report "$RUNNER_TEMP/report/symbol-check.txt"
+          {
+            echo '### Symbol check'
+            echo '```'
+            cat "$RUNNER_TEMP/report/symbol-check.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save LabelLeaf build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: labelleaf-build-${{ inputs.build_number }}-report
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: ignore
+
+      - name: Upload to App Store Connect
+        if: inputs.upload
+        env:
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          # altool finds the key by name in this directory.
+          KEY_DIR="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$KEY_DIR"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          xcrun altool --upload-app --type ios \
+            --file "$IPA_PATH" \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
+          if-no-files-found: ignore
+
+      - name: Clean up signing material
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          security delete-keychain "${KEYCHAIN_PATH:-$RUNNER_TEMP/labelleaf-signing.keychain-db}" || true
+          if [ -n "${PROFILE_UUID:-}" ]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          fi
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" || true
+          rm -f "$RUNNER_TEMP/dist_cert.p12" "$RUNNER_TEMP/profile.mobileprovision" || true

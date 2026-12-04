@@ -51,6 +51,15 @@ def find(pattern, wait=60, scroll=False, tap=False, clickable=False):
 def step(text):
     log.append(text); print(text, flush=True)
 
+def shot(name):
+    import base64, io
+    from PIL import Image
+    png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    im.thumbnail((360, 780))
+    out = io.BytesIO(); im.save(out, "JPEG", quality=45)
+    print(f"::notice title=shot-{name}::" + base64.b64encode(out.getvalue()).decode())
+
 def free_left():
     n = find(r"\d+ free labels? left\.", scroll=True)
     return int(n.get("text").split()[0])
@@ -82,7 +91,13 @@ try:
     find("hoya carnosa krimson queen", tap=True)
     adb("shell", "input", "text", "hoya")
     time.sleep(3)
-    adb("shell", "input", "keyevent", "111")  # close the keyboard
+    # Look at the add screen with the keyboard up, after trying to scroll above it.
+    adb("shell", "input", "swipe", "500", "1100", "500", "300", "400")
+    time.sleep(3)
+    shot("keyboard")
+    # Then take the keyboard away so taps cannot land on it.
+    for ime in adb("shell", "ime", "list", "-s").split():
+        adb("shell", "ime", "disable", ime, check=False)
     time.sleep(3)
     find("Keep exactly as typed", scroll=True, tap=True, clickable=True)
     find("Print labels", tap=True, clickable=True)

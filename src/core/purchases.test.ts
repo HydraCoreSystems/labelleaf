@@ -27,9 +27,9 @@ describe("product ids", () => {
     expect(got.map((p) => p.id)).toEqual([PLAN_ANNUAL, PLAN_MONTHLY]);
   });
 
-  it("can sell only on an iPhone", () => {
+  it("can sell on an iPhone and on Android, nowhere else", () => {
     expect(canSell("ios")).toBe(true);
-    expect(canSell("android")).toBe(false);
+    expect(canSell("android")).toBe(true);
     expect(canSell("web")).toBe(false);
   });
 });

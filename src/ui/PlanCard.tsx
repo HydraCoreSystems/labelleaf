@@ -9,7 +9,7 @@ export interface PlanCardProps {
   unlimited: boolean;
   /** Free labels left. Shown on the free plan. */
   left: number;
-  /** True on an iPhone, where Apple's store can answer. Restore and Manage need it. */
+  /** True on an iPhone or Android phone, where a store can answer. Restore and Manage need it. */
   canSell: boolean;
   /** Opens the paywall. Always offered on the free plan, at any label count. */
   onUpgrade: () => void;

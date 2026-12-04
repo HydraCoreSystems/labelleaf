@@ -133,6 +133,11 @@ export const COPY = {
       "Your account is charged for renewal within 24 hours before the end of the current period.",
       "Manage or cancel any time in your Apple Account settings.",
     ],
+    termsPlay: [
+      "Payment is charged to your Google Play account at confirmation of purchase.",
+      "A subscription renews automatically unless you cancel it before the end of the current period.",
+      "Manage or cancel any time in your Google Play subscriptions.",
+    ],
     termsLink: "Terms of use",
     privacyLink: "Privacy policy",
     perYear: (price: string) => `${price} a year`,
@@ -208,3 +213,7 @@ export function describeOffsetShort(xIn: number, yIn: number): { sideways: strin
     vertical: yIn === 0 ? "Centered" : `${yIn > 0 ? "Down" : "Up"} ${amount(yIn)}`,
   };
 }
+
+/** The paywall's legal lines in the words of the store that takes the payment. */
+export const storeTerms = (platform: string): readonly string[] =>
+  platform === "android" ? COPY.paywall.termsPlay : COPY.paywall.terms;

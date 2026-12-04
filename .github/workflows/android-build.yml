@@ -6,8 +6,6 @@ name: Android Build (AAB)
 # This is the upload key. Google Play App Signing holds the final app signing key.
 # The run stops at the first step if any of the four is missing. It never builds unsigned or debug signed.
 on:
-  push:
-    branches: [claude/android-build-1]
   workflow_dispatch:
     inputs:
       version_code:

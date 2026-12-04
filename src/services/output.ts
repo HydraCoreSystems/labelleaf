@@ -2,25 +2,28 @@ import { File, Paths } from "expo-file-system";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
+import type { PrintResult } from "../core/printJobs";
 import { pdfDataUri } from "../pdf/base64";
+import { startPrintJob } from "./printJob";
 
 /**
  * Opens the system print dialog with the exact size PDF.
  *
- * Android prints from a file in the cache. expo-print there names the print job after the last part of
- * the address, and a data address has no parts, so the whole encoded PDF would become the job name and
- * the suggested "Save as PDF" file name. The file stays in the cache because Android reads it after this
- * returns, and the next print replaces it.
+ * On an iPhone this returns when the print has gone through, and throws if it was cancelled. Android's
+ * dialog gives no such answer, so there it goes through LabelLeaf's own print job module and returns
+ * the job to follow. Nothing is known to have printed yet.
+ *
+ * Android prints from a file in the cache, which the next print replaces.
  */
-export async function printPdf(bytes: Uint8Array): Promise<void> {
+export async function printPdf(bytes: Uint8Array): Promise<PrintResult> {
   if (Platform.OS === "android") {
     const file = new File(Paths.cache, "labelleaf-labels.pdf");
     file.create({ overwrite: true });
     await file.write(bytes);
-    await Print.printAsync({ uri: file.uri });
-    return;
+    return { kind: "job", jobId: await startPrintJob(file.uri, "labelleaf-labels.pdf") };
   }
   await Print.printAsync({ uri: pdfDataUri(bytes) });
+  return { kind: "done" };
 }
 
 /** Saves the queue as a CSV file and opens the share sheet. */

@@ -1,9 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { AppState, Platform } from "react-native";
 import { addLabels, remaining, type Counter } from "../core/counter";
 import { isEntitled, type Entitlement } from "../core/entitlement";
+import { createPrintTracker } from "../core/printJobs";
 import { cachedEntitlement, startIap } from "../services/iap";
 import { keychain } from "../services/keychain";
+import { printJobState } from "../services/printJob";
 import { loadCounterFast, loadCounterPlain, saveCounter } from "../services/purchaseStore";
 import { mergeCounters } from "../core/counter";
 
@@ -16,6 +19,10 @@ interface Api {
   left: number;
   /** Counts labels that were printed, and keeps the count on the phone. */
   countLabels: (n: number) => void;
+  /** Android: follows a print job and counts its labels only if it completes. */
+  followPrint: (jobId: string, n: number) => void;
+  /** Labels in Android print jobs still waiting. Not counted. Always zero on an iPhone. */
+  held: number;
   setEntitlement: (e: Entitlement) => void;
 }
 
@@ -28,10 +35,14 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => startIap(setEnt), []);
 
+  const [countRead, setCountRead] = useState(false);
+
   // The Keychain copy is read at once. The plain copy arrives a moment later and the larger count wins.
   useEffect(() => {
     let live = true;
-    loadCounterPlain(AsyncStorage).then((plain) => live && setCounter((c) => mergeCounters(c, plain)));
+    loadCounterPlain(AsyncStorage)
+      .then((plain) => live && setCounter((c) => mergeCounters(c, plain)))
+      .finally(() => live && setCountRead(true));
     return () => {
       live = false;
     };
@@ -45,10 +56,32 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const [held, setHeld] = useState(0);
+  const [tracker] = useState(() =>
+    createPrintTracker({ store: AsyncStorage, stateOf: printJobState, onCompleted: countLabels, onHeld: setHeld })
+  );
+  const followPrint = useCallback((jobId: string, n: number) => void tracker.follow(jobId, n), [tracker]);
+
+  // Android only. Waiting print jobs are asked about every second while the app is open, and again when
+  // it comes back to the front. Not before both copies of the count are read, so a job that finished
+  // cannot be added to the smaller one.
+  useEffect(() => {
+    if (Platform.OS !== "android" || !countRead) return;
+    void tracker.check();
+    const timer = setInterval(() => void tracker.check(), 1000);
+    const awake = AppState.addEventListener("change", (s) => {
+      if (s === "active") void tracker.check();
+    });
+    return () => {
+      clearInterval(timer);
+      awake.remove();
+    };
+  }, [tracker, countRead]);
+
   const unlimited = isEntitled(entitlement, Date.now());
   const api = useMemo<Api>(
-    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, setEntitlement: setEnt }),
-    [counter, entitlement, unlimited, countLabels]
+    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, followPrint, held, setEntitlement: setEnt }),
+    [counter, entitlement, unlimited, countLabels, followPrint, held]
   );
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

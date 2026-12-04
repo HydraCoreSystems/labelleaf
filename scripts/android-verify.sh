@@ -56,6 +56,13 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   rm -rf "$TMP"
 fi
 
+echo "--- print job module"
+# Without it Android cannot tell a cancelled print from a finished one.
+DEXTMP="$(mktemp -d)"
+unzip -q -o "$AAB" 'base/dex/*.dex' -d "$DEXTMP" || true
+if grep -arqF 'Lexpo/modules/labelprintjob/PrintJobModule;' "$DEXTMP"; then echo "print job:   module present"; else echo "FAIL: the print job module is not in the bundle"; FAIL=1; fi
+rm -rf "$DEXTMP"
+
 echo "--- signing"
 VOUT="$(jarsigner -verify "$AAB" 2>&1 || true)"
 if grep -q "jar verified" <<< "$VOUT"; then echo "signature:   jar verified"; else echo "FAIL: jarsigner did not verify the bundle"; echo "$VOUT"; FAIL=1; fi

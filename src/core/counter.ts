@@ -2,8 +2,9 @@
  * The free label count. Thirty labels are free, counted on the phone. After that an active subscription
  * lifts the count and changes nothing else: the free app is the whole app.
  *
- * WHAT COUNTS. A printed label is one label cell filled in a run that the system print dialog accepted.
- * - The count goes up once, after the print dialog finishes without being cancelled or failing.
+ * WHAT COUNTS. A printed label is one label cell filled in a run that printed.
+ * - The count goes up once. On an iPhone, after the print dialog finishes without being cancelled or
+ *   failing. On Android, only when the print job itself reports completed (see printJobs.ts).
  * - A run of 12 labels counts 12, however many sheets it spans.
  * - Blank slots before the start slot do not count.
  * - A cancelled print, a failed print, and a sheet that never built do not count.

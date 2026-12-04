@@ -93,6 +93,7 @@ export const COPY = {
     working: "Making your sheet",
     noLabels: "Add a name first.",
     failed: "Printing did not start. Try again.",
+    waiting: "An earlier print is still waiting at the printer. Let it finish or cancel it, then print again.",
     tipTitle: "Before you print",
     tip: "Load the label sheet with the sticky side where your printer expects it. If labels land off center, use Calibrate.",
     // Each part is [words, bold].

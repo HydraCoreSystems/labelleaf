@@ -57,10 +57,11 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
 fi
 
 echo "--- print job module"
-# Without it Android cannot tell a cancelled print from a finished one.
+# Without it Android cannot tell a cancelled print from a finished one. The release build renames
+# classes, so this looks for the module's registered name, which stays as it is.
 DEXTMP="$(mktemp -d)"
 unzip -q -o "$AAB" 'base/dex/*.dex' -d "$DEXTMP" || true
-if grep -arqF 'Lexpo/modules/labelprintjob/PrintJobModule;' "$DEXTMP"; then echo "print job:   module present"; else echo "FAIL: the print job module is not in the bundle"; FAIL=1; fi
+if grep -arqF 'LabelLeafPrintJob' "$DEXTMP"; then echo "print job:   module present"; else echo "FAIL: the print job module is not in the bundle"; FAIL=1; fi
 rm -rf "$DEXTMP"
 
 echo "--- signing"

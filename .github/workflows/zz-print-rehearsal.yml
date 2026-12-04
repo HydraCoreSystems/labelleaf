@@ -46,3 +46,4 @@ jobs:
           arch: x86_64
           profile: pixel_5
           script: python3 e2e-temp/e2e.py android/app/build/outputs/apk/release/app-release.apk
+# second pass

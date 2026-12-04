@@ -51,15 +51,6 @@ def find(pattern, wait=60, scroll=False, tap=False, clickable=False):
 def step(text):
     log.append(text); print(text, flush=True)
 
-def shot(name):
-    import base64, io
-    from PIL import Image
-    png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
-    im = Image.open(io.BytesIO(png)).convert("RGB")
-    im.thumbnail((360, 780))
-    out = io.BytesIO(); im.save(out, "JPEG", quality=45)
-    print(f"::notice title=shot-{name}::" + base64.b64encode(out.getvalue()).decode())
-
 def free_left():
     n = find(r"\d+ free labels? left\.", scroll=True)
     return int(n.get("text").split()[0])
@@ -67,9 +58,19 @@ def free_left():
 def print_button():
     find("Print", scroll=True, tap=True, clickable=True)
 
+PRINT_FAB = r"com\.android\.printspooler:id/print_button"
+
 def dialog():
-    find(r"com\.android\.printspooler:id/print_button", wait=90)
+    find(r"Select a printer|" + PRINT_FAB, wait=90)
     time.sleep(3)
+
+def press_print():
+    # A fresh emulator has no printer chosen. Choose Save as PDF, then press the print button.
+    if not any(re.fullmatch(PRINT_FAB, w) for n in nodes() for w in words(n) if w):
+        find("Select a printer", tap=True)
+        find("Save as PDF", tap=True)
+        time.sleep(3)
+    find(PRINT_FAB, tap=True)
 
 def back_in_app():
     end = time.time() + 60
@@ -92,9 +93,12 @@ try:
     adb("shell", "input", "text", "hoya")
     time.sleep(3)
     # Look at the add screen with the keyboard up, after trying to scroll above it.
+    keep = lambda: [n.get("bounds") for n in nodes() if n.get("content-desc") == "Keep exactly as typed"]
+    shown = lambda: re.findall(r"mInputShown=\w+", adb("shell", "dumpsys", "input_method"))
+    before = keep()
     adb("shell", "input", "swipe", "500", "1100", "500", "300", "400")
     time.sleep(3)
-    shot("keyboard")
+    step(f"keyboard: {shown()[:1]}, Keep button before scroll {before}, after {keep()}")
     # Then take the keyboard away so taps cannot land on it.
     for ime in adb("shell", "ime", "list", "-s").split():
         adb("shell", "ime", "disable", ime, check=False)
@@ -110,7 +114,7 @@ try:
     n = free_left(); step(f"after cancel in the print dialog: {n} left"); assert n == 30
 
     print_button(); dialog()
-    find(r"com\.android\.printspooler:id/print_button", tap=True)
+    press_print()
     # Save as PDF asks where to save. Back out of that too: the job is still not printed.
     find("save", wait=60)
     adb("shell", "input", "keyevent", "BACK"); time.sleep(3)
@@ -120,7 +124,7 @@ try:
     n = free_left(); step(f"after Print then cancel at the save step: {n} left"); assert n == 30
 
     print_button(); dialog()
-    find(r"com\.android\.printspooler:id/print_button", tap=True)
+    press_print()
     find("save", wait=60, tap=True, clickable=True)
     back_in_app(); time.sleep(8)
     n = free_left(); step(f"after a completed Save as PDF job: {n} left"); assert n == 29

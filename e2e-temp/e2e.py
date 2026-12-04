@@ -82,6 +82,8 @@ try:
     find("hoya carnosa krimson queen", tap=True)
     adb("shell", "input", "text", "hoya")
     time.sleep(3)
+    adb("shell", "input", "keyevent", "111")  # close the keyboard
+    time.sleep(3)
     find("Keep exactly as typed", scroll=True, tap=True, clickable=True)
     find("Print labels", tap=True, clickable=True)
     assert free_left() == 30

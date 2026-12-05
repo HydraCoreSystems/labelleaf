@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PLAN_ANNUAL, type PlanProduct } from "../core/entitlement";
-import { PRIVACY_URL, TERMS_URL } from "../core/links";
+import { PRIVACY_URL, termsUrl } from "../core/links";
 import { buy, iapAvailable, loadPlans, restore } from "../services/iap";
 import { usePurchases } from "../state/Purchases";
 import { Body, Button, Card, CardTitle, Heading, Note } from "../ui/components";
-import { COPY } from "../ui/copy";
+import { COPY, storeTerms } from "../ui/copy";
 import { Mark } from "../ui/icons";
 import { fonts, theme, type } from "../ui/theme";
 
@@ -15,8 +15,9 @@ const planName = (id: string) => (id === PLAN_ANNUAL ? COPY.paywall.annual : COP
 const planLine = (p: PlanProduct) => (p.id === PLAN_ANNUAL ? COPY.paywall.perYear(p.displayPrice) : COPY.paywall.perMonth(p.displayPrice));
 
 /**
- * The paywall. Only the print action opens it, when the free count cannot cover the run. It says plainly
- * that every feature stays free and only the count is lifted. Nothing else in the app shows it.
+ * The paywall. The print action opens it when the free count cannot cover the run, and the upgrade
+ * control in Settings opens it at any time. It says plainly
+ * that every feature stays free and only the count is lifted.
  */
 export default function Paywall() {
   const { unlimited, left, setEntitlement } = usePurchases();
@@ -113,11 +114,11 @@ export default function Paywall() {
         <Button kind="plain" label={COPY.paywall.notNow} onPress={() => router.back()} />
 
         <Heading style={styles.legalHead}>{COPY.paywall.title}</Heading>
-        {COPY.paywall.terms.map((t) => (
+        {storeTerms(Platform.OS).map((t) => (
           <Text key={t} style={styles.legal}>{t}</Text>
         ))}
         <View style={styles.links}>
-          <Button kind="plain" small label={COPY.paywall.termsLink} onPress={() => void Linking.openURL(TERMS_URL)} />
+          <Button kind="plain" small label={COPY.paywall.termsLink} onPress={() => void Linking.openURL(termsUrl(Platform.OS))} />
           <Button kind="plain" small label={COPY.paywall.privacyLink} onPress={() => void Linking.openURL(PRIVACY_URL)} />
         </View>
       </ScrollView>

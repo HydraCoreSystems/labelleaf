@@ -5,7 +5,8 @@
  * nowhere else. An active plan lifts the free label count. Nothing else changes with payment: every
  * feature works in the free app.
  *
- * Prices live on Apple's side and the paywall shows the store's own answer, never a number typed here.
+ * Prices live in the store, Apple's or Google Play's, and the paywall shows the store's own answer, never
+ * a number typed here. Google Play uses the same two product ids as App Store Connect.
  */
 
 /** App Store Connect app id 6832112416, subscription group "LabelLeaf Unlimited". */
@@ -68,5 +69,55 @@ export function orderPlans<T extends { id: string }>(products: T[]): T[] {
     .filter((p): p is T => !!p);
 }
 
-/** Whether this build can sell at all: the store product on an iPhone. */
-export const canSell = (platform: string): boolean => platform === "ios";
+/** Whether this build can sell at all: on an iPhone through Apple, on Android through Google Play. */
+export const canSell = (platform: string): boolean => platform === "ios" || platform === "android";
+
+/** The slice of a Google Play subscription offer this app reads. */
+export interface PlayOffer {
+  offerTokenAndroid?: string | null;
+  pricingPhasesAndroid?: {
+    pricingPhaseList: { formattedPrice: string; priceAmountMicros: string }[];
+  } | null;
+}
+
+export interface PlayPlanPrice {
+  offerToken: string;
+  displayPrice: string;
+}
+
+/**
+ * The plain paid offer of a Play subscription. Play needs an offer token on every subscription purchase.
+ * LabelLeaf has no free trial, so any offer with a free phase is never chosen. The offer with a single
+ * pricing phase (the base plan) is preferred. The price shown is the one that offer charges and keeps
+ * charging. Null when Play sent no usable offer.
+ */
+export function playBaseOffer(offers: PlayOffer[] | null | undefined): PlayPlanPrice | null {
+  const paid = (offers ?? []).filter((o) => {
+    const phases = o.pricingPhasesAndroid?.pricingPhaseList ?? [];
+    return !!o.offerTokenAndroid && phases.length > 0 && phases.every((p) => Number(p.priceAmountMicros) > 0);
+  });
+  const pick = paid.find((o) => o.pricingPhasesAndroid!.pricingPhaseList.length === 1) ?? paid[0];
+  if (!pick) return null;
+  const phases = pick.pricingPhasesAndroid!.pricingPhaseList;
+  return { offerToken: pick.offerTokenAndroid!, displayPrice: phases[phases.length - 1].formattedPrice };
+}
+
+/** The slice of a Play purchase needed to decide whether it still has to be acknowledged. */
+export interface PlayPurchase {
+  productId: string;
+  purchaseState?: string | null;
+  isAcknowledgedAndroid?: boolean | null;
+}
+
+/**
+ * Paid Play subscriptions nobody has acknowledged yet. Google refunds one that stays that way for three
+ * days. A pending payment is left alone until it clears.
+ */
+export function needsAcknowledgement<T extends PlayPurchase>(purchases: T[]): T[] {
+  return purchases.filter(
+    (p) =>
+      (SUBSCRIPTION_SKUS as readonly string[]).includes(p.productId) &&
+      p.purchaseState === "purchased" &&
+      p.isAcknowledgedAndroid === false
+  );
+}

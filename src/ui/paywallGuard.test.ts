@@ -24,7 +24,9 @@ describe("where the paywall can open", () => {
 
   it("counts labels only after the print dialog finished", () => {
     const print = read("app", "print.tsx");
-    expect(print.indexOf("countLabels(labels)")).toBeGreaterThan(print.indexOf("await printPdf("));
+    expect(print.indexOf("recordPrint(result, labels")).toBeGreaterThan(print.indexOf("await printPdf("));
+    // That call is the screen's only way to the count.
+    expect(print.match(/countLabels\(/g)?.length).toBe(1);
   });
 
   it("never gates or counts the calibration test sheet, or the queue, add and cuttings screens", () => {

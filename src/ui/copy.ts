@@ -93,6 +93,7 @@ export const COPY = {
     working: "Making your sheet",
     noLabels: "Add a name first.",
     failed: "Printing did not start. Try again.",
+    waiting: "An earlier print is still waiting at the printer. Let it finish or cancel it, then print again.",
     tipTitle: "Before you print",
     tip: "Load the label sheet with the sticky side where your printer expects it. If labels land off center, use Calibrate.",
     // Each part is [words, bold].
@@ -132,6 +133,11 @@ export const COPY = {
       "A subscription renews automatically unless it is turned off at least 24 hours before the end of the current period.",
       "Your account is charged for renewal within 24 hours before the end of the current period.",
       "Manage or cancel any time in your Apple Account settings.",
+    ],
+    termsPlay: [
+      "Payment is charged to your Google Play account at confirmation of purchase.",
+      "A subscription renews automatically unless you cancel it before the end of the current period.",
+      "Manage or cancel any time in your Google Play subscriptions.",
     ],
     termsLink: "Terms of use",
     privacyLink: "Privacy policy",
@@ -208,3 +214,7 @@ export function describeOffsetShort(xIn: number, yIn: number): { sideways: strin
     vertical: yIn === 0 ? "Centered" : `${yIn > 0 ? "Down" : "Up"} ${amount(yIn)}`,
   };
 }
+
+/** The paywall's legal lines in the words of the store that takes the payment. */
+export const storeTerms = (platform: string): readonly string[] =>
+  platform === "android" ? COPY.paywall.termsPlay : COPY.paywall.terms;

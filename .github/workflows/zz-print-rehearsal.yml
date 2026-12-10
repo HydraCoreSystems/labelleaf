@@ -2,7 +2,7 @@
 name: Temporary print rehearsal
 on:
   push:
-    branches: [claude/android-build-1]
+    branches: [claude/retention-wave1]
     paths: [e2e-temp/**, .github/workflows/zz-print-rehearsal.yml]
 permissions:
   contents: read

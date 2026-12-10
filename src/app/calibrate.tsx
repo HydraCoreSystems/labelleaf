@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -103,6 +104,8 @@ export default function CalibrateScreen() {
           </View>
         </View>
         <Caption style={styles.axes}>{COPY.calibrate.axes}</Caption>
+
+        <Button label={COPY.calibrate.looksRight} onPress={() => { setOffsets(template.id, offsets); router.back(); }} />
 
         <View style={styles.reset}>
           <Button kind="plain" label={COPY.calibrate.reset} onPress={() => clearOffsets(template.id)} />

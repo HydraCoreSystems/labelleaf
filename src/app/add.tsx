@@ -1,10 +1,10 @@
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { checkName } from "../checker/check";
 import type { Offer, OfferLayer } from "../checker/types";
-import { CULTIVARS, KEW } from "../data";
+import { CULTIVARS, KEW, coveredGenera } from "../data";
 import { entryFromOffer, entryFromTyped } from "../queue/queue";
 import { useApp } from "../state/AppState";
 import { Badge, Body, Button, Caption, Heading, Input, LabelPreview, Note, PressableCard, type BadgeKind } from "../ui/components";
@@ -55,7 +55,9 @@ export default function AddScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["bottom"]}>
       <Stack.Screen options={{ title: editing ? COPY.add.titleEdit : COPY.add.titleNew }} />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      {/* On Android the keyboard sat over the Keep button and swallowed taps meant for it. */}
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "android" ? "padding" : undefined}>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "android" ? "on-drag" : undefined}>
         <Heading first>{COPY.add.prompt}</Heading>
         <Input
           value={typed}
@@ -68,6 +70,9 @@ export default function AddScreen() {
         />
         <View style={styles.help}>
           <Note>{COPY.add.help}</Note>
+          <View style={styles.kewNote}>
+            <Note>{COPY.add.kewBoundary(coveredGenera(KEW).length)}</Note>
+          </View>
         </View>
 
         {hasText && (
@@ -110,6 +115,7 @@ export default function AddScreen() {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -118,6 +124,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.bg },
   body: { padding: 16, paddingBottom: 32 },
   help: { marginTop: 8 },
+  kewNote: { marginTop: 6 },
   previewWrap: { marginTop: 16 },
   previewCaption: { marginBottom: 6 },
   offerTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },

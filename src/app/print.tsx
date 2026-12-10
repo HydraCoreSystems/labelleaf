@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TEMPLATE_ORDER, TEMPLATES, isPrintable, resolveOffsets } from "../core/templates";
 import { planRun, slotStates, type SlotState } from "../picker/slots";
@@ -27,7 +27,7 @@ import {
   Segmented,
   SheetDiagram,
 } from "../ui/components";
-import { COPY } from "../ui/copy";
+import { COPY, printSizeParts } from "../ui/copy";
 import { fonts, radius, shadow, theme, type } from "../ui/theme";
 
 export default function PrintScreen() {
@@ -36,6 +36,8 @@ export default function PrintScreen() {
   const template = TEMPLATES[state.settings.templateId];
   const printable = isPrintable(template);
   const offsets = resolveOffsets(template, state.offsets[template.id]);
+  // A sheet counts as checked once the grower has saved or moved its alignment numbers.
+  const checked = state.offsets[template.id] !== undefined;
 
   const [mode, setMode] = useState<"all" | "one">("all");
   const [oneId, setOneId] = useState<string | null>(state.queue[0]?.id ?? null);
@@ -177,14 +179,31 @@ export default function PrintScreen() {
               </View>
             </Card>
 
+            {!checked ? (
+              <Card style={styles.tip}>
+                <CardTitle>{COPY.print.calibrateFirstTitle}</CardTitle>
+                <View style={styles.tipText}>
+                  <Body>{COPY.print.calibrateFirst}</Body>
+                </View>
+                <View style={styles.tipText}>
+                  <Button tall label={COPY.print.calibrateFirstButton} onPress={() => router.push("/calibrate")} />
+                </View>
+              </Card>
+            ) : null}
             {error ? <Note tone="warn">{error}</Note> : null}
             <Band tone="warn" style={styles.actual}>
-              <RichBody parts={COPY.print.actualSize} />
+              <RichBody parts={printSizeParts(Platform.OS)} />
             </Band>
             {!unlimited ? <Note>{COPY.print.freeLeft(left)}</Note> : null}
-            <Button tall label={busy ? COPY.print.working : COPY.print.button} disabled={busy || items.length === 0} onPress={doPrint} />
+            <Button
+              tall={checked}
+              kind={checked ? "primary" : "secondary"}
+              label={busy ? COPY.print.working : checked ? COPY.print.button : COPY.print.buttonUnchecked}
+              disabled={busy || items.length === 0}
+              onPress={doPrint}
+            />
             <View style={styles.gap} />
-            <Button kind="secondary" label={COPY.print.calibrate} onPress={() => router.push("/calibrate")} />
+            {checked ? <Button kind="secondary" label={COPY.print.calibrate} onPress={() => router.push("/calibrate")} /> : null}
           </>
         )}
       </ScrollView>

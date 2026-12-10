@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KEW, coveredGenera } from "../data";
 import { TEMPLATES, isPrintable, resolveOffsets } from "../core/templates";
 import { preflightLabels } from "../pdf/sheet";
 import { dragTarget } from "../queue/reorder";
@@ -88,7 +89,7 @@ export default function QueueScreen() {
         ListEmptyComponent={
           <EmptyState
             title={COPY.queue.emptyTitle}
-            note={COPY.queue.empty}
+            note={COPY.queue.empty(coveredGenera(KEW).length)}
             action={<Button label={COPY.queue.add} onPress={() => router.push("/add")} />}
           />
         }

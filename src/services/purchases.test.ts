@@ -16,15 +16,18 @@ const store = {
 };
 const vault = new Map<string, string>();
 
+const lib = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, AppState: { addEventListener: () => ({ remove: () => undefined }) } }));
 vi.mock("expo-secure-store", () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
   getItem: (k: string) => vault.get(k) ?? null,
   setItem: (k: string, v: string) => void vault.set(k, v),
 }));
-import { restore, loadPlans, cachedEntitlement, injectStoreLibrary } from "./iap";
+vi.mock("./storeLibrary", () => ({ iapLibrary: () => lib.current }));
+import { restore, loadPlans, cachedEntitlement } from "./iap";
 
-injectStoreLibrary({
+lib.current = {
   getActiveSubscriptions: async () => {
     if (store.failActive) throw new Error("offline");
     return store.active;
@@ -35,7 +38,7 @@ injectStoreLibrary({
   },
   fetchProducts: async () => store.products,
   initConnection: async () => true,
-});
+};
 import { keychain } from "./keychain";
 import { COUNTER_KEY, loadCounter, loadCounterFast, saveCounter } from "./purchaseStore";
 

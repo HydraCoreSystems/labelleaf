@@ -3,6 +3,7 @@ import { ANDROID_PACKAGE } from "../core/links";
 import { PLAN_ANNUAL, PLAN_MONTHLY, needsAcknowledgement, playBaseOffer } from "../core/entitlement";
 
 const platform = vi.hoisted(() => ({ OS: "android" }));
+const lib = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 const vault = new Map<string, string>();
 
 vi.mock("react-native", () => ({ Platform: platform, AppState: { addEventListener: () => ({ remove: () => undefined }) } }));
@@ -11,15 +12,16 @@ vi.mock("expo-secure-store", () => ({
   getItem: (k: string) => vault.get(k) ?? null,
   setItem: (k: string, v: string) => void vault.set(k, v),
 }));
+vi.mock("./storeLibrary", () => ({ iapLibrary: () => lib.current }));
 
-import { buy, iapAvailable, injectStoreLibrary, loadPlans, manage, restore } from "./iap";
+import { buy, iapAvailable, loadPlans, manage, restore } from "./iap";
 
 const phase = (formattedPrice: string, micros: number) => ({ formattedPrice, priceAmountMicros: String(micros) });
 const offer = (token: string, ...phases: ReturnType<typeof phase>[]) => ({ offerTokenAndroid: token, pricingPhasesAndroid: { pricingPhaseList: phases } });
 
 const store = { products: [] as unknown[], owned: [] as unknown[], requests: [] as unknown[], finished: [] as unknown[], links: [] as unknown[] };
 
-injectStoreLibrary({
+lib.current = {
   initConnection: async () => true,
   fetchProducts: async () => store.products,
   requestPurchase: async (r: unknown) => void store.requests.push(r),
@@ -28,7 +30,7 @@ injectStoreLibrary({
   getAvailablePurchases: async () => store.owned,
   getActiveSubscriptions: async () => [{ productId: PLAN_MONTHLY, isActive: true }],
   finishTransaction: async (a: unknown) => void store.finished.push(a),
-});
+};
 
 beforeEach(() => {
   platform.OS = "android";

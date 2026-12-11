@@ -7,16 +7,13 @@ import { useApp } from "../state/AppState";
 import { usePurchases } from "../state/Purchases";
 import { isEntitled } from "../core/entitlement";
 import { iapAvailable, manage, restore } from "../services/iap";
-import { buildBackup, readBackup } from "../storage/backup";
-import { Body, Button, Caption, Card, Heading, Input, Note, Pill } from "../ui/components";
+import { Body, Caption, Card, Heading, Input, Note, Pill } from "../ui/components";
 import { COPY } from "../ui/copy";
 import { PlanCard } from "../ui/PlanCard";
 import { fonts, space, theme } from "../ui/theme";
 
 export default function SettingsScreen() {
-  const { state, setUsualGenus, replaceAll } = useApp();
-  const [pasted, setPasted] = useState("");
-  const [backupNote, setBackupNote] = useState("");
+  const { state, setUsualGenus } = useApp();
   const kewGenera = coveredGenera(KEW);
   const registerGenera = coveredGenera(CULTIVARS);
   const { unlimited, left, setEntitlement } = usePurchases();
@@ -83,35 +80,6 @@ export default function SettingsScreen() {
               .catch(() => setNote(COPY.paywall.storeDown));
           }}
         />
-
-        <Card style={styles.group}>
-          <Heading first rule>{COPY.settings.backupTitle}</Heading>
-          <Body>{COPY.settings.backupHelp}</Body>
-          <Button
-            kind="secondary"
-            label={COPY.settings.backupExport}
-            onPress={() => {
-              import("../services/output").then((o) => o.shareBackup(buildBackup(state, Date.now()), COPY.settings.backupTitle)).catch(() => setBackupNote(COPY.settings.backupFailed));
-            }}
-          />
-          <Body style={styles.label}>{COPY.settings.backupImportHelp}</Body>
-          <Input value={pasted} onChangeText={setPasted} placeholder={COPY.settings.backupImportPlaceholder} multiline />
-          <Button
-            kind="secondary"
-            label={COPY.settings.backupImport}
-            onPress={() => {
-              const r = readBackup(pasted);
-              if (!r.ok) {
-                setBackupNote(r.reason === "newer" ? COPY.settings.backupNewer : COPY.settings.backupBad);
-                return;
-              }
-              replaceAll(r.state);
-              setPasted("");
-              setBackupNote(COPY.settings.backupDone(r.state.queue.length) + (r.dropped ? COPY.settings.backupDropped(r.dropped) : ""));
-            }}
-          />
-          {backupNote ? <Note>{backupNote}</Note> : null}
-        </Card>
 
         <Text style={styles.privacy}>{COPY.settings.privacy}</Text>
       </ScrollView>

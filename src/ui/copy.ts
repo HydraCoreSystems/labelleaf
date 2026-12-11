@@ -237,19 +237,7 @@ export const COPY = {
       `Kew names are loaded for ${genera.join(", ")}${version ? `. Version ${version}.` : "."}`,
     kewVersion: (version: string | null) => (version ? `Kew names version: ${version}.` : "Kew names are not loaded yet."),
     registerSome: (genera: string[]) => `Cultivar registers are loaded for ${genera.join(", ")}.`,
-    privacy: "Everything stays on this phone. There is no account and no server.",
-    backupTitle: "Back up your work",
-    backupHelp:
-      "Saves your queue, cutting marks, mother links, settings and calibration as a file you keep. Your free label count is not part of it.",
-    backupExport: "Save a backup",
-    backupImportHelp: "To restore, open your backup file, copy all of its text and paste it here.",
-    backupImportPlaceholder: "Paste backup text",
-    backupImport: "Restore from backup",
-    backupDone: (n: number) => `Restored ${n} labels. Your earlier queue was replaced.`,
-    backupDropped: (n: number) => ` ${n} damaged items were left out.`,
-    backupBad: "That text is not a LabelLeaf backup, so nothing was changed.",
-    backupNewer: "That backup comes from a newer LabelLeaf. Update the app first. Nothing was changed.",
-    backupFailed: "The backup could not be shared. Nothing was changed.",
+    privacy: "Your work stays on this phone unless you print or share it. There is no account and no server.",
   },
 
   offers: {

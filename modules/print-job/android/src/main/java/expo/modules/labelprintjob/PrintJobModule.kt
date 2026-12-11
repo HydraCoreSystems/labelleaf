@@ -1,6 +1,11 @@
 package expo.modules.labelprintjob
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
@@ -99,7 +104,11 @@ class PrintJobModule : Module() {
   }
 }
 
-/** Hands a finished PDF file to the print system as it is, and tells it the real page count. */
+/**
+ * Hands a finished PDF file to the print system: tells it the real page count, copies the original
+ * vector PDF unchanged when all pages are requested, and writes only the requested pages when a subset
+ * is requested.
+ */
 private class PdfFileAdapter(private val file: File, private val name: String) : PrintDocumentAdapter() {
   override fun onLayout(
     oldAttributes: PrintAttributes?,
@@ -124,16 +133,119 @@ private class PdfFileAdapter(private val file: File, private val name: String) :
     cancellationSignal: CancellationSignal?,
     callback: WriteResultCallback
   ) {
-    // The whole file is written. The pages the grower picked are read back from the finished job,
-    // and only those pages are counted.
+    // All pages writes the original vector PDF unchanged and reports ALL_PAGES. A subset renders and
+    // writes only the requested pages in order, failing closed on empty ranges or errors.
     Thread {
+      var fd: ParcelFileDescriptor? = null
+      var renderer: PdfRenderer? = null
+      var doc: PdfDocument? = null
       try {
-        FileOutputStream(destination.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } }
-        callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-      } catch (e: Exception) {
-        callback.onWriteFailed(e.localizedMessage)
+        if (cancellationSignal?.isCanceled == true) {
+          callback.onWriteCancelled()
+          return@Thread
+        }
+        fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        renderer = PdfRenderer(fd)
+        val totalPages = renderer.pageCount
+        if (totalPages <= 0) {
+          callback.onWriteFailed("PDF has no pages")
+          return@Thread
+        }
+        val normalized = normalizeRanges(pages, totalPages)
+        if (normalized.isEmpty()) {
+          callback.onWriteFailed("No valid pages requested")
+          return@Thread
+        }
+        val allPages = normalized.size == 1 && normalized[0].start == 0 && normalized[0].end == totalPages - 1
+        if (allPages) {
+          if (cancellationSignal?.isCanceled == true) {
+            callback.onWriteCancelled()
+            return@Thread
+          }
+          FileOutputStream(destination.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } }
+          callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+          return@Thread
+        }
+
+        doc = PdfDocument()
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        var outPageNum = 1
+        for (range in normalized) {
+          for (pageIndex in range.start..range.end) {
+            if (cancellationSignal?.isCanceled == true) {
+              callback.onWriteCancelled()
+              return@Thread
+            }
+            val srcPage = renderer.openPage(pageIndex)
+            var bitmap: Bitmap? = null
+            var outPage: PdfDocument.Page? = null
+            try {
+              val widthPt = srcPage.width
+              val heightPt = srcPage.height
+              if (widthPt <= 0 || heightPt <= 0) {
+                throw IllegalStateException("Invalid PDF page size")
+              }
+              bitmap = Bitmap.createBitmap(widthPt * 4, heightPt * 4, Bitmap.Config.ARGB_8888)
+              bitmap.eraseColor(Color.WHITE)
+              srcPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+              val pageInfo = PdfDocument.PageInfo.Builder(widthPt, heightPt, outPageNum++).create()
+              outPage = doc.startPage(pageInfo)
+              outPage.canvas.drawBitmap(bitmap, null, Rect(0, 0, widthPt, heightPt), paint)
+              doc.finishPage(outPage)
+              outPage = null
+            } finally {
+              if (outPage != null) {
+                try { doc.finishPage(outPage) } catch (_: Exception) {}
+              }
+              bitmap?.recycle()
+              srcPage.close()
+            }
+          }
+        }
+        if (cancellationSignal?.isCanceled == true) {
+          callback.onWriteCancelled()
+          return@Thread
+        }
+        FileOutputStream(destination.fileDescriptor).use { out -> doc.writeTo(out) }
+        callback.onWriteFinished(normalized.toTypedArray())
+      } catch (e: Throwable) {
+        callback.onWriteFailed(e.localizedMessage ?: e.message ?: "Could not write PDF")
+      } finally {
+        try { doc?.close() } catch (_: Exception) {}
+        try { renderer?.close() } catch (_: Exception) {}
+        try { fd?.close() } catch (_: Exception) {}
       }
     }.start()
+  }
+
+  private fun normalizeRanges(pages: Array<out PageRange>, pageCount: Int): List<PageRange> {
+    if (pageCount <= 0 || pages.isEmpty()) return emptyList()
+    if (pages.any { it == PageRange.ALL_PAGES }) return listOf(PageRange(0, pageCount - 1))
+
+    val clamped = ArrayList<Pair<Int, Int>>()
+    for (r in pages) {
+      val start = maxOf(0, r.start)
+      val end = minOf(pageCount - 1, r.end)
+      if (start <= end) clamped.add(start to end)
+    }
+    if (clamped.isEmpty()) return emptyList()
+
+    clamped.sortWith(compareBy({ it.first }, { it.second }))
+    val merged = ArrayList<PageRange>()
+    var curStart = clamped[0].first
+    var curEnd = clamped[0].second
+    for (i in 1 until clamped.size) {
+      val (nextStart, nextEnd) = clamped[i]
+      if (nextStart - 1 <= curEnd) {
+        if (nextEnd > curEnd) curEnd = nextEnd
+      } else {
+        merged.add(PageRange(curStart, curEnd))
+        curStart = nextStart
+        curEnd = nextEnd
+      }
+    }
+    merged.add(PageRange(curStart, curEnd))
+    return merged
   }
 
   private fun pageCount(): Int {

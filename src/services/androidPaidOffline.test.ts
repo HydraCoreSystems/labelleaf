@@ -3,6 +3,7 @@ import { PLAN_ANNUAL, PLAN_MONTHLY, entitlementFrom, isEntitled, readEntitlement
 
 const platform = vi.hoisted(() => ({ OS: "android" }));
 const awake = vi.hoisted(() => ({ fire: (() => undefined) as (s: string) => void }));
+const lib = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 const vault = new Map<string, string>();
 
 vi.mock("react-native", () => ({
@@ -14,13 +15,14 @@ vi.mock("expo-secure-store", () => ({
   getItem: (k: string) => vault.get(k) ?? null,
   setItem: (k: string, v: string) => void vault.set(k, v),
 }));
+vi.mock("./storeLibrary", () => ({ iapLibrary: () => lib.current }));
 
-import { cachedEntitlement, cachedUnlimited, injectStoreLibrary, startIap } from "./iap";
+import { cachedEntitlement, cachedUnlimited, startIap } from "./iap";
 
 const DAY = 86_400_000;
 const store = { answer: "active" as "active" | "none" | "offline" | "inactive" };
 
-injectStoreLibrary({
+lib.current = {
   initConnection: async () => true,
   purchaseUpdatedListener: () => ({ remove: () => undefined }),
   purchaseErrorListener: () => ({ remove: () => undefined }),
@@ -31,7 +33,7 @@ injectStoreLibrary({
     if (store.answer === "none") return [];
     return [{ productId: PLAN_ANNUAL, isActive: store.answer === "active" }];
   },
-});
+};
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 

@@ -53,6 +53,8 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
     if grep -aqF "$ID" "$TMP/js.bin"; then echo "product id:  $ID present"; else echo "FAIL: $ID not found in the bundle"; FAIL=1; fi
   done
   if grep -aqiE "dev[ _]?mock|mockstore" "$TMP/js.bin"; then echo "FAIL: dev mock text found in the bundle"; FAIL=1; else echo "dev mock:    absent"; fi
+  if grep -aqF "injectStoreLibrary" "$TMP/js.bin"; then echo "FAIL: injectStoreLibrary found in the bundle"; FAIL=1; else echo "test hook:   injectStoreLibrary absent"; fi
+  if grep -aqF "Restore from backup" "$TMP/js.bin"; then echo "FAIL: Restore from backup found in the bundle"; FAIL=1; else echo "backup ui:   Restore from backup absent"; fi
   rm -rf "$TMP"
 fi
 

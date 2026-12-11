@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildBackup, readBackup } from "./backup";
+import { MAX_BACKUP_CHARS, buildBackup, readBackup } from "./backup";
 import { MemoryStore, defaultState, loadState, saveState, type PersistedState } from "./storage";
 
 const sample = (): PersistedState => {
@@ -45,5 +46,49 @@ describe("backup round trip", () => {
     const text = buildBackup(s, 0).replace('"id":"c1"', '"id":"__proto__"');
     const r = readBackup(text);
     expect(r.ok && r.dropped).toBeGreaterThan(0);
+  });
+
+  it("rejects valid envelopes with missing or malformed state fields", () => {
+    const env = (state: unknown, version: unknown = 1) => JSON.stringify({ app: "LabelLeaf", kind: "backup", version, state });
+    const baseState = { version: 1, queue: [], settings: { templateId: "avery5160", usualGenus: "" }, offsets: {}, mothers: [], profiles: [] };
+
+    const badPayloads: string[] = [
+      JSON.stringify({ app: "LabelLeaf", kind: "backup", version: 1 }), // missing state
+      env(null),
+      env([]),
+      env({}),
+      env({ ...baseState, version: 2 }),
+      env({ settings: baseState.settings }), // queue missing
+      env({ ...baseState, queue: {} }),
+      env({ ...baseState, queue: null }),
+      env({ version: 1, queue: [] }), // settings missing
+      env({ ...baseState, settings: [] }),
+      env({ ...baseState, settings: null }),
+      env({ ...baseState, mothers: {} }),
+      env({ ...baseState, mothers: null }),
+      env({ ...baseState, profiles: {} }),
+      env({ ...baseState, offsets: [] }),
+      env({ ...baseState, offsets: null }),
+      env(baseState, 0),
+      env(baseState, -1),
+      env(baseState, "1"),
+    ];
+
+    for (const payload of badPayloads) {
+      expect(readBackup(payload)).toEqual({ ok: false, reason: "notBackup" });
+    }
+  });
+
+  it("rejects oversized text before parsing", () => {
+    expect(readBackup("a".repeat(MAX_BACKUP_CHARS + 1))).toEqual({ ok: false, reason: "notBackup" });
+    const hugeJson = JSON.stringify({ app: "LabelLeaf", kind: "backup", version: 1, state: { ...defaultState(), pad: "x".repeat(MAX_BACKUP_CHARS) } });
+    expect(hugeJson.length).toBeGreaterThan(MAX_BACKUP_CHARS);
+    expect(readBackup(hugeJson)).toEqual({ ok: false, reason: "notBackup" });
+  });
+
+  it("settings screen keeps backup import out of this release", () => {
+    const settingsSrc = readFileSync(new URL("../app/settings.tsx", import.meta.url), "utf8");
+    expect(settingsSrc).not.toContain("readBackup");
+    expect(settingsSrc).not.toContain("replaceAll");
   });
 });

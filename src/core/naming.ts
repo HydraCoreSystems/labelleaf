@@ -35,11 +35,11 @@ export function composeBotanicalLine1(fields: NamingFields): string {
   const isHybrid = !!fields.hybrid;
 
   if (species) {
-    let base = isHybrid ? `${genus} × ${species}` : `${genus} ${species}`;
+    // cf. and aff. stand before the species they doubt: Hoya cf. carnosa.
+    const doubt = formCode === "aff" ? "aff. " : formCode === "cf" ? "cf. " : "";
+    let base = isHybrid ? `${genus} × ${doubt}${species}` : `${genus} ${doubt}${species}`;
     const infra = (fields.infra ?? "").trim().replace(/\s+/g, " ");
     if (infra) base += ` ${infra}`;
-    if (formCode === "aff") base += " aff.";
-    if (formCode === "cf") base += " cf.";
     return base.trim();
   }
 

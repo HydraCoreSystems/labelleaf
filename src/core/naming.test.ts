@@ -14,8 +14,8 @@ describe("composeBotanicalLine1", () => {
   });
 
   it("handles form codes like aff, cf, and sp", () => {
-    expect(composeBotanicalLine1({ genus: "Hoya", species: "burmanica", form_code: "aff" })).toBe("Hoya burmanica aff.");
-    expect(composeBotanicalLine1({ genus: "Hoya", species: "burmanica", form_code: "cf" })).toBe("Hoya burmanica cf.");
+    expect(composeBotanicalLine1({ genus: "Hoya", species: "burmanica", form_code: "aff" })).toBe("Hoya aff. burmanica");
+    expect(composeBotanicalLine1({ genus: "Hoya", species: "burmanica", form_code: "cf" })).toBe("Hoya cf. burmanica");
     expect(composeBotanicalLine1({ genus: "Hoya", species: null, form_code: "sp" })).toBe("Hoya sp.");
   });
 

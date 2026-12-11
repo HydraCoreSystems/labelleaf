@@ -9,6 +9,9 @@ export type KewFinding =
   | { kind: "close"; genus: KewGenus; options: string[] } // likely typos
   | { kind: "unlisted"; genus: KewGenus }; // genus covered, species not found
 
+/** The longest word that is still compared for a likely typo. */
+export const MAX_TYPO_WORD = 40;
+
 function genusKey(genus: string): string {
   return genus.trim().toLowerCase();
 }
@@ -36,9 +39,13 @@ export function checkAgainstKew(data: KewData, name: PlantName): KewFinding {
   // Kew lists it, but there is no single accepted name to offer.
   if (genus.listed?.includes(species)) return { kind: "known", genus };
 
+  // A word this long cannot be a typo of any species, so the near match search is skipped.
+  if (species.length > MAX_TYPO_WORD) return { kind: "unlisted", genus };
   const limit = typoLimit(species.length);
   const near = genus.accepted
-    .map((candidate) => ({ candidate, d: editDistance(species, candidate) }))
+    // Only words whose length is close enough can pass, so the rest are never compared.
+    .filter((candidate) => Math.abs(candidate.length - species.length) <= limit)
+    .map((candidate) => ({ candidate, d: editDistance(species, candidate, limit) }))
     .filter((x) => x.d <= limit)
     .sort((a, b) => a.d - b.d || a.candidate.localeCompare(b.candidate))
     .slice(0, 3)

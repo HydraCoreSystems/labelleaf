@@ -1,5 +1,5 @@
 import { composeBotanicalLine1, composeBotanicalLine2, composeDisplayName } from "../core/naming";
-import { formCodeFromQualifier, type PlantName } from "../core/types";
+import { MAX_NAME_LENGTH, formCodeFromQualifier, type PlantName } from "../core/types";
 import { checkAgainstRegister } from "./cultivars";
 import { checkAgainstKew } from "./kew";
 import { crossFormulaLines, parseTypedName, splitAsTyped } from "./parse";
@@ -31,7 +31,9 @@ function makeOffer(layer: OfferLayer, name: PlantName, reason: string): Offer {
  * grower taps one offer or keeps the name as typed. With no Kew data and no
  * register data, the only offer is the format offer.
  */
-export function checkName(typed: string, options: CheckOptions = {}): CheckResult {
+export function checkName(rawTyped: string, options: CheckOptions = {}): CheckResult {
+  // A long paste is cut to a length no label can show, before any work is done on it.
+  const typed = (rawTyped ?? "").slice(0, MAX_NAME_LENGTH);
   const asTyped = splitAsTyped(typed);
   const parsed = parseTypedName(typed);
   const offers: Offer[] = [];

@@ -1,5 +1,5 @@
 import { TEMPLATES, clampOffset, firstPrintableTemplate, type Offsets, type TemplateId } from "../core/templates";
-import type { NameType, Qualifier } from "../core/types";
+import { MAX_NAME_LENGTH, type NameType, type Qualifier } from "../core/types";
 import type { QueueEntry } from "../queue/queue";
 
 /** The small slice of storage the app needs. AsyncStorage fits it as is. */
@@ -47,8 +47,7 @@ export function defaultState(): PersistedState {
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** The longest plant name the app takes. Far longer than any label can show, so nothing real is lost. */
-export const MAX_NAME_LENGTH = 80;
+export { MAX_NAME_LENGTH };
 const MAX_FIELD = 200;
 const MAX_QUEUE = 5000;
 const UNSAFE_IDS = new Set(["__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty"]);

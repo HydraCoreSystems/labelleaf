@@ -16,6 +16,8 @@ export interface QueueEntry {
   kind: "plant" | "cutting";
   mark?: string; // cutting entries only, for example "C08"
   parentId?: string; // cutting entries only
+  motherCode?: string; // plant entries once they have cuttings, and their cutting entries: M07
+  madeOn?: string; // cutting entries only, YYYY-MM-DD
 }
 
 export const MAX_RUN = 99; // the mark has two digits
@@ -43,8 +45,31 @@ export function addEntry(queue: QueueEntry[], entry: QueueEntry): QueueEntry[] {
   return [...queue, entry];
 }
 
+/**
+ * Editing rules, so the mother link never lies:
+ * 1. Editing a mother's name also updates its queued cuttings, which are the same plant.
+ * 2. Editing a cutting to a different name makes it a plain plant label, with no mark and no mother code,
+ *    because it no longer claims to be that mother's cutting. The mother's record keeps its history.
+ * 3. Removing a mother leaves its queued cuttings in place, still carrying the mother code and mark.
+ */
 export function updateEntry(queue: QueueEntry[], id: string, patch: Partial<Omit<QueueEntry, "id">>): QueueEntry[] {
-  return queue.map((e) => (e.id === id ? { ...e, ...patch } : e));
+  const target = queue.find((e) => e.id === id);
+  if (!target) return queue;
+  const renamed = (patch.line1 !== undefined && patch.line1 !== target.line1) || (patch.line2 !== undefined && patch.line2 !== target.line2);
+  if (target.kind === "cutting" && renamed) {
+    return queue.map((e) => {
+      if (e.id !== id) return e;
+      const { mark: _m, parentId: _p, motherCode: _c, madeOn: _d, ...rest } = e;
+      return { ...rest, ...patch, kind: "plant" as const };
+    });
+  }
+  return queue.map((e) => {
+    if (e.id === id) return { ...e, ...patch };
+    if (renamed && target.kind === "plant" && e.parentId === id) {
+      return { ...e, line1: patch.line1 ?? e.line1, line2: patch.line2 ?? e.line2, name: patch.name !== undefined ? patch.name : e.name, typed: patch.typed ?? e.typed, source: patch.source ?? e.source };
+    }
+    return e;
+  });
 }
 
 export function removeEntry(queue: QueueEntry[], id: string): QueueEntry[] {
@@ -92,6 +117,8 @@ export interface CuttingRunInput {
   count: number;
   startSeq?: number; // defaults to the next free number for this plant
   dateTaken?: string;
+  motherCode?: string; // the code kept for this mother, printed with each mark
+  madeOn?: string;
 }
 
 /**
@@ -138,12 +165,15 @@ export function addCuttingRun(queue: QueueEntry[], input: CuttingRunInput): Queu
       kind: "cutting",
       mark,
       parentId: parent.id,
+      ...(input.motherCode ? { motherCode: input.motherCode } : {}),
+      ...(input.madeOn ? { madeOn: input.madeOn } : {}),
     });
   }
 
   let insertAt = parentIndex + 1;
   while (insertAt < queue.length && queue[insertAt].parentId === parent.id) insertAt += 1;
-  return [...queue.slice(0, insertAt), ...created, ...queue.slice(insertAt)];
+  const withCode = input.motherCode ? queue.map((e, i) => (i === parentIndex ? { ...e, motherCode: input.motherCode } : e)) : queue;
+  return [...withCode.slice(0, insertAt), ...created, ...withCode.slice(insertAt)];
 }
 
 /**
@@ -164,12 +194,14 @@ export const CSV_BOM = "\uFEFF";
 
 /** The queue as a spreadsheet file (CSV), in print order. */
 export function queueToCsv(queue: QueueEntry[]): string {
-  const rows = [["Position", "Line 1", "Line 2", "Mark", "As typed"]];
-  queue.forEach((e, i) => rows.push([String(i + 1), e.line1, e.line2, e.mark ?? "", e.typed]));
+  const rows = [["Position", "Line 1", "Line 2", "Mother code", "Mark", "Made on", "As typed"]];
+  queue.forEach((e, i) =>
+    rows.push([String(i + 1), e.line1, e.line2, e.motherCode ?? "", e.mark ?? "", e.madeOn ?? "", e.typed])
+  );
   return rows.map((r) => r.map(csvField).join(",")).join("\r\n") + "\r\n";
 }
 
 /** The part of an entry that gets printed on its label. */
 export function toLabelContent(e: QueueEntry): { line1: string; line2: string; mark?: string } {
-  return { line1: e.line1, line2: e.line2, mark: e.mark };
+  return { line1: e.line1, line2: e.line2, mark: e.mark ? (e.motherCode ? `${e.motherCode} ${e.mark}` : e.mark) : undefined };
 }

@@ -11,6 +11,7 @@ import {
   type QueueEntry,
 } from "../queue/queue";
 import { createSaver, defaultState, loadStateChecked, type LoadStatus, type PersistedState } from "../storage/storage";
+import { isoDay, recordRun } from "../queue/mothers";
 
 interface Api {
   /** True once the saved state has been read. Nothing shows the queue before this. */
@@ -85,8 +86,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       move: (id, toIndex) => patch((s) => ({ ...s, queue: moveEntry(s.queue, id, toIndex) })),
       addRun: (input) => {
         // Run against the latest queue first so a bad input throws here, to the screen.
-        const next = addCuttingRun(latest.current.queue, input);
-        patch((s) => ({ ...s, queue: next }));
+        const now = Date.now();
+        const cur = latest.current;
+        const parent = cur.queue.find((e) => e.id === input.parentId);
+        if (!parent) throw new Error("Plant not found");
+        // Dry run first, so a bad input throws before anything is recorded.
+        const dry = addCuttingRun(cur.queue, input);
+        const marks = dry.filter((e) => e.parentId === parent.id && e.mark && !cur.queue.some((q) => q.id === e.id)).map((e) => e.mark as string);
+        const { mothers, code } = recordRun(cur.mothers, parent, marks, now);
+        const next = addCuttingRun(cur.queue, { ...input, motherCode: code, madeOn: isoDay(now) });
+        patch((s) => ({ ...s, queue: next, mothers }));
       },
       replaceAll: (next) => setState(next),
       clearQueue: () => patch((s) => ({ ...s, queue: [] })),

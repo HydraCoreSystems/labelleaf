@@ -34,7 +34,7 @@ jobs:
           zip -q -d "$AAB" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
           jarsigner -keystore "$RUNNER_TEMP/t.keystore" -storepass throwaway "$AAB" t >/dev/null
           curl -sSL --fail -o "$RUNNER_TEMP/bt.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
-          bash scripts/android-verify.sh "$AAB" com.gatheringmoss.labelleaf 1 1.1.0 "$RUNNER_TEMP/bt.jar" 2>&1 | tee "$RUNNER_TEMP/v.txt" || FAILED=1
+          bash scripts/android-verify.sh "$AAB" com.gatheringmoss.labelleaf 2 1.1.0 "$RUNNER_TEMP/bt.jar" 2>&1 | tee "$RUNNER_TEMP/v.txt" || FAILED=1
           echo "::notice title=verify::$(sed -e 's/%/%25/g' "$RUNNER_TEMP/v.txt" | awk '{printf "%s%%0A", $0}')"
           [ -z "${FAILED:-}" ]
       - name: Allow KVM

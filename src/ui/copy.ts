@@ -162,6 +162,8 @@ export const COPY = {
     tryAgain: "Try again",
     restore: "Restore purchases",
     restoring: "Checking",
+    planGone: "Google Play did not offer that plan just now. Nothing was charged. Try again in a moment.",
+    planMissing: (names: string[]) => `The ${names.join(" and ")} plan is not available right now, so only part of the offer is shown. Try again later to see all plans.`,
     nothingToRestore: "No active plan was found to restore.",
     terms: [
       "Payment is charged to your Apple Account at confirmation of purchase.",

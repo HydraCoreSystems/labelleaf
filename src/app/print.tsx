@@ -4,7 +4,8 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TEMPLATE_ORDER, TEMPLATES, isPrintable, resolveOffsets } from "../core/templates";
 import { planRun, slotStates, type SlotState } from "../picker/slots";
-import { buildLabelPdf, preflightLabels } from "../pdf/sheet";
+import { buildLabelPdf } from "../pdf/sheet";
+import { fitProblems } from "../pdf/preview";
 import { toLabelContent } from "../queue/queue";
 import { addLabels, printGate, labelsInRun } from "../core/counter";
 import { recordPrint } from "../core/printJobs";
@@ -61,13 +62,13 @@ export default function PrintScreen() {
       setRunWarn({ tooLong: 0, chars: 0 });
       return;
     }
-    preflightLabels({ template, offsets, items: items.map(toLabelContent), startSlot: 1 })
-      .then((w) => live && setRunWarn({ tooLong: w.filter((x) => x.kind === "too_long").length, chars: w.filter((x) => x.kind === "characters").length }))
+    fitProblems(template.id, items.map(toLabelContent))
+      .then((p) => live && setRunWarn({ tooLong: p.filter((k) => k.includes("too_long")).length, chars: p.filter((k) => k.includes("characters")).length }))
       .catch(() => live && setRunWarn({ tooLong: 0, chars: 0 }));
     return () => {
       live = false;
     };
-  }, [items, template, offsets]);
+  }, [items, template]);
 
   const fullCount = mode === "all" ? state.queue.length : qty;
   const wouldPass = unlimited || labelsInRun(fullCount) <= left;

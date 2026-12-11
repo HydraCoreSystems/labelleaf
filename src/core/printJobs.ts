@@ -122,6 +122,7 @@ export function createPrintTracker(deps: {
       } catch {
         pending = [];
       }
+      deps.onPending?.(pending.length);
     }
     return pending;
   };

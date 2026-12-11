@@ -60,7 +60,7 @@ describe("screen seams", () => {
   const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
   it("the queue shows both warning kinds and the print screen shows the run warnings", () => {
     const idx = src("../app/index.tsx");
-    expect(idx).toContain('at("too_long")');
+    expect(idx).toContain(`at("too_long")`);
     expect(idx).toContain('at("characters")');
     const pr = src("../app/print.tsx");
     expect(pr).toContain("COPY.print.charsRun");
@@ -73,5 +73,23 @@ describe("screen seams", () => {
   });
   it("the reorder grip has accessibility actions", () => {
     expect(src("../ui/DragHandle.tsx")).toContain("accessibilityActions");
+  });
+});
+
+import { fitProblems } from "./preview";
+import { preflightLabels } from "./sheet";
+
+describe("fit cache", () => {
+  it("gives the same answer as building the whole PDF, and repeats from the cache", async () => {
+    const items = [
+      { line1: "Hoya carnosa", line2: "" },
+      { line1: "Hoya Ωmega", line2: "" },
+      { line1: "Hoya " + "megalocephalus".repeat(6), line2: "" },
+    ];
+    const fast = await fitProblems("avery5160", items);
+    const slow = await preflightLabels({ template: TEMPLATES.avery5160, offsets: { xIn: 0, yIn: 0 }, items, startSlot: 1 });
+    expect(fast.map((k) => k.length)).toEqual([0, 1, 1]);
+    for (const w of slow) expect(fast[w.slot - 1]).toContain(w.kind);
+    expect(await fitProblems("avery5160", items)).toEqual(fast);
   });
 });

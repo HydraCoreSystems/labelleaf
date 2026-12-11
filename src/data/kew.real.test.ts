@@ -94,6 +94,7 @@ describe("the checker against the real data", () => {
     const r = checkName("Rosa canina", opts);
     expect(r.kew.state).toBe("genus_not_covered");
     expect(r.kew.text).toContain("Rosa is not one of them");
+    expect(r.kew.text).toContain("Hoya");
     expect(r.offers.map((o) => o.layer)).toEqual(["format"]);
   });
 });

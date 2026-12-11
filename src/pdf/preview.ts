@@ -40,3 +40,26 @@ export async function previewFace(templateId: TemplateId, label: LabelContent): 
     warnings: out.warnings,
   };
 }
+
+const fitMemo = new Map<string, Promise<LabelWarning["kind"][]>>();
+const FIT_MEMO_MAX = 2000;
+
+/**
+ * What would be wrong with each label, from the layout alone, with no PDF built. A label's fit does not
+ * depend on the sheet slot or the calibration, so each distinct label is worked out once and kept.
+ * The answer for item i is at index i.
+ */
+export async function fitProblems(templateId: TemplateId, items: LabelContent[]): Promise<LabelWarning["kind"][][]> {
+  return Promise.all(
+    items.map((it) => {
+      const key = `${templateId}\u0001${it.line1}\u0001${it.line2}\u0001${it.mark ?? ""}`;
+      let hit = fitMemo.get(key);
+      if (!hit) {
+        if (fitMemo.size >= FIT_MEMO_MAX) fitMemo.clear();
+        hit = previewFace(templateId, it).then((f) => (f ? f.warnings.map((w) => w.kind) : []));
+        fitMemo.set(key, hit);
+      }
+      return hit;
+    })
+  );
+}

@@ -137,3 +137,23 @@ export function needsAcknowledgement<T extends PlayPurchase>(purchases: T[]): T[
       p.isAcknowledgedAndroid === false
   );
 }
+
+export type BuyOutcome = "cancelled" | "noPlan" | "store";
+
+/**
+ * Sorts a failed purchase into what the grower should be told. A cancel is the grower's own choice and gets
+ * no store failure card. A plan Play did not offer is said as such. Anything else is a store problem.
+ */
+export function classifyBuyError(err: unknown): BuyOutcome {
+  const e = (err ?? {}) as { code?: unknown; message?: unknown };
+  const code = typeof e.code === "string" ? e.code.toLowerCase() : "";
+  const message = typeof e.message === "string" ? e.message.toLowerCase() : "";
+  if (/cancel/.test(code) || /user[-_ ]?cancel|cancell?ed by (the )?user|user canceled/.test(message)) return "cancelled";
+  if (message.includes("sent no offer")) return "noPlan";
+  return "store";
+}
+
+/** The expected plans the store did not return. */
+export function missingPlans(plans: { id: string }[]): string[] {
+  return SUBSCRIPTION_SKUS.filter((sku) => !plans.some((p) => p.id === sku));
+}

@@ -4,7 +4,7 @@ import { Alert, Animated, FlatList, Pressable, StyleSheet, Text, View } from "re
 import { SafeAreaView } from "react-native-safe-area-context";
 import { KEW, coveredGenera } from "../data";
 import { TEMPLATES, isPrintable, resolveOffsets, type TemplateId } from "../core/templates";
-import { preflightLabels } from "../pdf/sheet";
+import { fitProblems } from "../pdf/preview";
 import { Linking, Platform } from "react-native";
 import { ANDROID_PACKAGE } from "../core/links";
 import { dragTarget } from "../queue/reorder";
@@ -38,12 +38,10 @@ export default function QueueScreen() {
       setBadChars(new Set());
       return;
     }
-    preflightLabels({ template, offsets, items: queue.map(toLabelContent), startSlot: 1 })
-      .then((warnings) => {
+    fitProblems(template.id, queue.map(toLabelContent))
+      .then((problems) => {
         if (!live) return;
-        const perSheet = template.labelsPerSheet;
-        const at = (kind: string) =>
-          new Set(warnings.filter((w) => w.kind === kind).map((w) => (w.sheet - 1) * perSheet + (w.slot - 1)));
+        const at = (kind: string) => new Set(problems.flatMap((kinds, i) => (kinds.includes(kind as "too_long") ? [i] : [])));
         setTooLong(at("too_long"));
         setBadChars(at("characters"));
       })
@@ -55,7 +53,7 @@ export default function QueueScreen() {
     return () => {
       live = false;
     };
-  }, [queue, template, offsets]);
+  }, [queue, template]);
 
   async function exportCsv() {
     setMessage("");

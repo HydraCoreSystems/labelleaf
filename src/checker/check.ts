@@ -61,7 +61,7 @@ function kewAnswerFor(kew: KewData | undefined, parsed: PlantName, crossed: bool
     return {
       answer: {
         state: "genus_not_covered",
-        text: `Kew checking covers ${covered} plant groups, and ${named} is not one of them. The name stays as you typed it.`,
+        text: `Kew checking covers ${covered} plant groups: ${Object.values(kew.genera).map((g) => g.name).join(", ")}. ${named} is not one of them, so this name was not checked. It stays as you typed it.`,
       },
       closeGenus: near,
     };

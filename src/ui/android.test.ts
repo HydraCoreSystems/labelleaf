@@ -53,9 +53,10 @@ describe("store wording", () => {
 describe("Android config", () => {
   const app = JSON.parse(readFileSync(join(__dirname, "..", "..", "app.json"), "utf8")).expo;
 
-  it("is the first Android release of the shared 1.1.0 version", () => {
+  it("keeps version 1.1.0 and a versionCode above the 1 already on Play", () => {
     expect(app.version).toBe("1.1.0");
-    expect(app.android.versionCode).toBe(1);
+    expect(app.android.versionCode).toBeGreaterThan(1);
+    expect(app.android.allowBackup).toBe(false);
     expect(app.android.package).toBe(ANDROID_PACKAGE);
   });
 });

@@ -59,26 +59,27 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const [held, setHeld] = useState(0);
+  const [pendingJobs, setPendingJobs] = useState(0);
   const [tracker] = useState(() =>
-    createPrintTracker({ store: AsyncStorage, stateOf: printJobState, onCompleted: countLabels, onHeld: setHeld })
+    createPrintTracker({ store: AsyncStorage, stateOf: printJobState, onCompleted: countLabels, onHeld: setHeld, onPending: setPendingJobs })
   );
   const followPrint = useCallback((jobId: string, n: number, perPage: number[]) => void tracker.follow(jobId, n, perPage), [tracker]);
 
-  // Android only. Waiting print jobs are asked about every second while the app is open, and again when
-  // it comes back to the front. Not before both copies of the count are read, so a job that finished
+  // Android only. Waiting print jobs are asked about every two seconds, and only while one is waiting,
+  // and again when the app comes back to the front. Not before both copies of the count are read, so a job that finished
   // cannot be added to the smaller one.
   useEffect(() => {
     if (Platform.OS !== "android" || !countRead) return;
     void tracker.check();
-    const timer = setInterval(() => void tracker.check(), 1000);
+    const timer = pendingJobs > 0 ? setInterval(() => void tracker.check(), 2000) : null;
     const awake = AppState.addEventListener("change", (s) => {
       if (s === "active") void tracker.check();
     });
     return () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
       awake.remove();
     };
-  }, [tracker, countRead]);
+  }, [tracker, countRead, pendingJobs]);
 
   const unlimited = isEntitled(entitlement, Date.now());
   const api = useMemo<Api>(

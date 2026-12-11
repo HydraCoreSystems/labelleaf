@@ -13,6 +13,38 @@ const QUALIFIERS: Record<string, Qualifier> = {
 
 const HYBRID_MARKS = new Set(["×", "x", "X"]);
 
+/** Ranks below species, as growers write them, mapped to the form that prints. */
+const RANKS: Record<string, string> = {
+  var: "var.", "var.": "var.", subsp: "subsp.", "subsp.": "subsp.", ssp: "subsp.", "ssp.": "subsp.",
+  f: "f.", "f.": "f.", fo: "f.", "fo.": "f.", forma: "f.",
+};
+
+/** Words that start an accession, clone or collection note rather than a cultivar name. */
+const NOTE_WORDS = new Set(["clone", "acc", "acc.", "accession", "no", "no.", "ex", "coll.", "collection", "cv"]);
+
+/**
+ * True when leftover words read as a note and not a cultivar: an accession or clone number, a collector
+ * mark, or an author citation. Such words print as typed, without quotes. When it is unclear, the words
+ * are left to the cultivar rule, which the grower can always override with Keep exactly as typed.
+ */
+export function looksLikeNote(words: string[]): boolean {
+  if (!words.length) return false;
+  return words.some((w) => /\d/.test(w) || w.startsWith("#") || w.startsWith("(") || NOTE_WORDS.has(w.toLowerCase()) || /^[A-Z][A-Za-z]*\.[A-Za-z.]*$/.test(w));
+}
+
+/**
+ * The quoted cultivar, found from the first opening quote to the last matching quote, so an apostrophe
+ * inside a name such as 'O'Brien' stays part of it. An opening quote must start the text or follow a space.
+ */
+export function findQuoted(text: string): { start: number; end: number; inner: string } | null {
+  const open = /(^|\s)(['"])/.exec(text);
+  if (!open) return null;
+  const start = open.index + open[1].length;
+  const end = text.lastIndexOf(open[2]);
+  if (end <= start) return null;
+  return { start, end: end + 1, inner: text.slice(start + 1, end) };
+}
+
 /**
  * Turns what a grower typed into structured name fields.
  *
@@ -34,10 +66,10 @@ export function parseTypedName(raw: string): PlantName {
   if (!text) return name;
 
   // 1. Quoted cultivar.
-  const quoted = /'([^']+)'|"([^"]+)"/.exec(text);
+  const quoted = findQuoted(text);
   if (quoted) {
-    name.cultivar = collapseSpaces(quoted[1] ?? quoted[2] ?? "");
-    text = collapseSpaces(text.replace(quoted[0], " "));
+    name.cultivar = collapseSpaces(quoted.inner);
+    text = collapseSpaces(`${text.slice(0, quoted.start)} ${text.slice(quoted.end)}`);
   }
 
   // 2 and 3. Hybrid mark and qualifier, wherever they sit.
@@ -64,12 +96,23 @@ export function parseTypedName(raw: string): PlantName {
       name.species = (rest.shift() as string).toLowerCase();
     }
   }
+  // A rank below species and its epithet: var. compacta, subsp. sana, f. variegata.
+  if (name.species && rest.length >= 2 && RANKS[rest[0].toLowerCase()] && /^[a-z-]+$/i.test(rest[1])) {
+    name.infra = `${RANKS[rest[0].toLowerCase()]} ${rest[1].toLowerCase()}`;
+    rest.splice(0, 2);
+  }
   if (rest.length) {
-    const leftover = rest.join(" ");
-    name.cultivar = name.cultivar ? `${leftover} ${name.cultivar}` : leftover;
+    if (!name.cultivar && looksLikeNote(rest)) {
+      // Printed as typed on line two, with no quotes, and never called a cultivar.
+      name.cultivar = rest.join(" ");
+      name.name_type = "Descriptor";
+    } else {
+      const leftover = rest.join(" ");
+      name.cultivar = name.cultivar ? `${leftover} ${name.cultivar}` : leftover;
+    }
   }
 
-  name.cultivar = capitalizeIfAllLowercase(name.cultivar);
+  if (name.name_type !== "Descriptor") name.cultivar = capitalizeIfAllLowercase(name.cultivar);
 
   return name;
 }
@@ -93,9 +136,12 @@ export function capitalizeIfAllLowercase(cultivar: string): string {
  */
 export function splitAsTyped(raw: string): { line1: string; line2: string } {
   const text = collapseSpaces(raw ?? "");
-  const m = /['"‘“]/.exec(text);
-  if (!m || m.index === 0) return { line1: text, line2: "" };
-  return { line1: text.slice(0, m.index).trim(), line2: text.slice(m.index).trim() };
+  // A quote starts line two only at the start of the text or after a space, never inside a word like O'Brien.
+  const m = /(^|\s)['"‘“]/.exec(text);
+  if (!m) return { line1: text, line2: "" };
+  const at = m.index + m[1].length;
+  if (at === 0) return { line1: text, line2: "" };
+  return { line1: text.slice(0, at).trim(), line2: text.slice(at).trim() };
 }
 
 /**

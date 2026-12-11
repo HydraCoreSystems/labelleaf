@@ -84,14 +84,16 @@ describe("the checker against the real data", () => {
 
   it("notes a name Kew does not list and leaves it as typed", () => {
     const r = checkName("Hoya zzzznotreal", opts);
-    expect(r.notes[0]).toContain("does not list zzzznotreal");
+    expect(r.kew.state).toBe("not_listed");
+    expect(r.kew.text).toContain("does not list Hoya zzzznotreal");
     expect(r.offers).toHaveLength(1);
     expect(r.offers[0].line1).toBe("Hoya zzzznotreal");
   });
 
-  it("stays silent for a genus the data does not cover", () => {
+  it("says a genus is not covered instead of staying silent", () => {
     const r = checkName("Rosa canina", opts);
-    expect(r.notes).toEqual([]);
+    expect(r.kew.state).toBe("genus_not_covered");
+    expect(r.kew.text).toContain("Rosa is not one of them");
     expect(r.offers.map((o) => o.layer)).toEqual(["format"]);
   });
 });

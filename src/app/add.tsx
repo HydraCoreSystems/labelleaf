@@ -37,6 +37,7 @@ export default function AddScreen() {
   const asTyped = useMemo(() => splitAsTyped(typed), [typed]);
   const offers = settled === typed ? result.offers : [];
   const notes = settled === typed ? result.notes : [];
+  const kewText = settled === typed && typed.trim().length > 0 ? result.kew.text : "";
 
   function accept(offer: Offer) {
     if (editing) {
@@ -109,6 +110,11 @@ export default function AddScreen() {
             {offer.reason ? <Body style={styles.reason}>{offer.reason}</Body> : null}
           </PressableCard>
         ))}
+        {kewText ? (
+          <View style={styles.noteRow}>
+            <Note>{kewText}</Note>
+          </View>
+        ) : null}
         {notes.map((n) => (
           <View key={n} style={styles.noteRow}>
             <Note>{n}</Note>

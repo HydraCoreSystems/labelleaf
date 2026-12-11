@@ -20,7 +20,7 @@ interface Api {
   /** Counts labels that were printed, and keeps the count on the phone. */
   countLabels: (n: number) => void;
   /** Android: follows a print job and counts its labels only if it completes. */
-  followPrint: (jobId: string, n: number) => void;
+  followPrint: (jobId: string, n: number, perPage: number[]) => void;
   /** Labels in Android print jobs still waiting. Not counted. Always zero on an iPhone. */
   held: number;
   setEntitlement: (e: Entitlement) => void;
@@ -60,7 +60,7 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   const [tracker] = useState(() =>
     createPrintTracker({ store: AsyncStorage, stateOf: printJobState, onCompleted: countLabels, onHeld: setHeld })
   );
-  const followPrint = useCallback((jobId: string, n: number) => void tracker.follow(jobId, n), [tracker]);
+  const followPrint = useCallback((jobId: string, n: number, perPage: number[]) => void tracker.follow(jobId, n, perPage), [tracker]);
 
   // Android only. Waiting print jobs are asked about every second while the app is open, and again when
   // it comes back to the front. Not before both copies of the count are read, so a job that finished

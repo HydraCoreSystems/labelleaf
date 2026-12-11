@@ -85,7 +85,7 @@ describe("selling on Android", () => {
     ];
     const e = await restore();
     expect(store.finished).toEqual([{ purchase: missed, isConsumable: false }]);
-    expect(e.until).toBeGreaterThan(Date.now());
+    expect(e).toEqual({ until: null, open: true });
   });
 
   it("keeps the Apple request shape and manage call on an iPhone", async () => {

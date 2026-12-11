@@ -71,7 +71,7 @@ export default function PrintScreen() {
     setBusy(true);
     try {
       const built = await buildLabelPdf({ template, offsets, items: items.map(toLabelContent), startSlot: plan.startSlot });
-      const result = await printPdf(built.bytes);
+      const result = await printPdf(built.bytes, plan.sheets.map((s) => s.filledSlots.length));
       // Counted only for a finished print. On an iPhone that is now. On Android the job is followed and
       // counted if and when it completes.
       recordPrint(result, labels, { count: (n) => countLabels(n), follow: followPrint });

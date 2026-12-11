@@ -39,6 +39,9 @@ export interface PersistedState {
   mothers: MotherRecord[];
   settings: AppSettings;
   offsets: Partial<Record<TemplateId, Offsets>>;
+  /** Named printers, each with its own calibration. The current numbers above belong to the active one. */
+  profiles: PrinterProfile[];
+  activeProfile: string | null;
   /**
    * True once this install starts Avery 5160 at zero. State saved by the first Android and iPhone releases
    * lacks it, and gets the old starting numbers written into it once, so nothing moves for existing growers.
@@ -46,10 +49,17 @@ export interface PersistedState {
   zeroStart?: boolean;
 }
 
+export interface PrinterProfile {
+  name: string;
+  offsets: Partial<Record<TemplateId, Offsets>>;
+}
+export const MAX_PROFILES = 8;
+export const MAX_PROFILE_NAME = 30;
+
 export const STATE_KEY = "labelleaf.state.v1";
 
 export function defaultState(): PersistedState {
-  return { version: 1, queue: [], mothers: [], settings: { templateId: firstPrintableTemplate(), usualGenus: "" }, offsets: {}, zeroStart: true };
+  return { version: 1, queue: [], mothers: [], settings: { templateId: firstPrintableTemplate(), usualGenus: "" }, offsets: {}, profiles: [], activeProfile: null, zeroStart: true };
 }
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -66,6 +76,32 @@ const safeId = (v: unknown): string | null => {
   const id = cap(v, 80);
   return id && id.trim() !== "" && !UNSAFE_IDS.has(id) ? id : null;
 };
+
+function readOffsets(v: unknown): PersistedState["offsets"] {
+  const out: PersistedState["offsets"] = {};
+  const o = isRecord(v) ? v : {};
+  for (const id of Object.keys(TEMPLATES) as TemplateId[]) {
+    const x = has(o, id) ? o[id] : undefined;
+    if (isRecord(x) && typeof x.xIn === "number" && typeof x.yIn === "number" && Number.isFinite(x.xIn) && Number.isFinite(x.yIn)) {
+      out[id] = { xIn: clampOffset(x.xIn), yIn: clampOffset(x.yIn) };
+    }
+  }
+  return out;
+}
+
+function readProfiles(v: unknown): PrinterProfile[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: PrinterProfile[] = [];
+  for (const p of v.slice(0, MAX_PROFILES)) {
+    if (!isRecord(p) || typeof p.name !== "string") continue;
+    const name = p.name.trim().slice(0, MAX_PROFILE_NAME);
+    if (!name || seen.has(name) || UNSAFE_IDS.has(name)) continue;
+    seen.add(name);
+    out.push({ name, offsets: readOffsets(p.offsets) });
+  }
+  return out;
+}
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -178,10 +214,13 @@ export function sanitizeStateReport(raw: unknown): Sanitized {
     }
   }
 
+  const profiles = readProfiles(raw.profiles);
+  const active = typeof raw.activeProfile === "string" && profiles.some((p) => p.name === raw.activeProfile) ? raw.activeProfile : null;
+
   // Saved by an earlier release: keep the old Avery 5160 starting numbers for this install, once.
   const zeroStart = raw.zeroStart === true;
   if (!zeroStart && !offsets.avery5160) offsets.avery5160 = { ...LEGACY_5160_OFFSETS };
-  return { state: { version: 1, queue, mothers: readMothers(raw.mothers), settings: { templateId, usualGenus }, offsets, zeroStart: true }, dropped };
+  return { state: { version: 1, queue, mothers: readMothers(raw.mothers), settings: { templateId, usualGenus }, offsets, profiles, activeProfile: active, zeroStart: true }, dropped };
 }
 
 export const sanitizeState = (raw: unknown): PersistedState => sanitizeStateReport(raw).state;

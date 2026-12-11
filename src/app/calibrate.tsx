@@ -3,17 +3,19 @@ import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { G, Line, Rect } from "react-native-svg";
-import { OFFSET_STEP_IN, TEMPLATES, clampOffset, isPrintable, resolveOffsets, type TemplateDef } from "../core/templates";
+import { MAX_OFFSET_IN, OFFSET_STEP_IN, TEMPLATES, clampOffset, isPrintable, resolveOffsets, type TemplateDef } from "../core/templates";
 import { buildCalibrationPdf } from "../pdf/sheet";
 import { printPdf } from "../services/output";
 import { useApp } from "../state/AppState";
-import { Body, Button, Caption, Card, Heading, Note } from "../ui/components";
+import { Body, Button, Caption, Card, Heading, Input, Note } from "../ui/components";
+import { MAX_PROFILES } from "../storage/storage";
 import { COPY, describeOffset, describeOffsetShort } from "../ui/copy";
 import { ArrowIcon, type Direction } from "../ui/icons";
 import { fonts, radius, theme, type } from "../ui/theme";
 
 export default function CalibrateScreen() {
-  const { state, setOffsets, clearOffsets } = useApp();
+  const { state, setOffsets, clearOffsets, saveProfile, useProfile, removeProfile } = useApp();
+  const [printerName, setPrinterName] = useState("");
   const template = TEMPLATES[state.settings.templateId];
   const offsets = resolveOffsets(template, state.offsets[template.id]);
   const words = describeOffset(offsets.xIn, offsets.yIn);
@@ -105,6 +107,31 @@ export default function CalibrateScreen() {
         </View>
         <Caption style={styles.axes}>{COPY.calibrate.axes}</Caption>
 
+        {Math.abs(offsets.xIn) >= MAX_OFFSET_IN || Math.abs(offsets.yIn) >= MAX_OFFSET_IN ? (
+          <Note tone="warn">{COPY.calibrate.limitReached(MAX_OFFSET_IN.toFixed(2))}</Note>
+        ) : null}
+
+        <Heading>{COPY.calibrate.printersTitle}</Heading>
+        <Note>{COPY.calibrate.printersHelp}</Note>
+        {state.activeProfile ? <Note>{COPY.calibrate.printerActive(state.activeProfile)}</Note> : null}
+        {state.profiles.map((p) => (
+          <View key={p.name} style={styles.profileRow}>
+            <Button small kind={p.name === state.activeProfile ? "primary" : "secondary"} label={COPY.calibrate.printerUse(p.name)} onPress={() => useProfile(p.name)} />
+            <Button small kind="plain" label={COPY.calibrate.printerRemove(p.name)} onPress={() => removeProfile(p.name)} />
+          </View>
+        ))}
+        <Input value={printerName} onChangeText={setPrinterName} placeholder={COPY.calibrate.printerNamePlaceholder} maxLength={30} accessibilityLabel={COPY.calibrate.printerName} />
+        <Button
+          kind="secondary"
+          label={COPY.calibrate.printerSave}
+          disabled={!printerName.trim() || (state.profiles.length >= MAX_PROFILES && !state.profiles.some((p) => p.name === printerName.trim()))}
+          onPress={() => {
+            saveProfile(printerName);
+            setPrinterName("");
+          }}
+        />
+        {state.profiles.length >= MAX_PROFILES ? <Note>{COPY.calibrate.printerFull}</Note> : null}
+
         <Button label={COPY.calibrate.looksRight} onPress={() => { setOffsets(template.id, offsets); router.back(); }} />
 
         <View style={styles.reset}>
@@ -165,6 +192,7 @@ function LabelDiagram({ template }: { template: TemplateDef }) {
 }
 
 const styles = StyleSheet.create({
+  profileRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
   screen: { flex: 1, backgroundColor: theme.bg },
   body: { padding: 16, paddingBottom: 32 },
   diagram: { padding: 0, overflow: "hidden", alignItems: "center" },

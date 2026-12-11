@@ -185,7 +185,7 @@ export function resolveOffsets(t: TemplateDef, stored?: Offsets | null): Offsets
 }
 
 /** Largest nudge the calibration screen accepts, either direction, per axis. */
-export const MAX_OFFSET_IN = 0.25;
+export const MAX_OFFSET_IN = 0.5;
 /** Step for one tap on a nudge button. */
 export const OFFSET_STEP_IN = 0.01;
 

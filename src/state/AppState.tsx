@@ -13,6 +13,7 @@ import {
 } from "../queue/queue";
 import { createSaver, defaultState, loadStateChecked, type LoadStatus, type PersistedState } from "../storage/storage";
 import { isoDay, recordRun } from "../queue/mothers";
+import { removeProfile, saveProfile, useProfile, withActiveProfile } from "../storage/profiles";
 
 interface Api {
   /** True once the saved state has been read. Nothing shows the queue before this. */
@@ -30,6 +31,9 @@ interface Api {
   move: (id: string, toIndex: number) => void;
   addRun: (input: CuttingRunInput) => void; // throws a plain message on bad input
   replaceAll: (next: PersistedState) => void;
+  saveProfile: (name: string) => void;
+  useProfile: (name: string) => void;
+  removeProfile: (name: string) => void;
   duplicate: (id: string) => void;
   clearQueue: () => void;
   setTemplate: (id: TemplateId) => void;
@@ -105,12 +109,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setTemplate: (id) => patch((s) => ({ ...s, settings: { ...s.settings, templateId: id } })),
       setUsualGenus: (genus) => patch((s) => ({ ...s, settings: { ...s.settings, usualGenus: genus } })),
       setOffsets: (id, o) =>
-        patch((s) => ({ ...s, offsets: { ...s.offsets, [id]: { xIn: clampOffset(o.xIn), yIn: clampOffset(o.yIn) } } })),
+        patch((s) => withActiveProfile({ ...s, offsets: { ...s.offsets, [id]: { xIn: clampOffset(o.xIn), yIn: clampOffset(o.yIn) } } })),
+      saveProfile: (name) => patch((s) => saveProfile(s, name)),
+      useProfile: (name) => patch((s) => useProfile(s, name)),
+      removeProfile: (name) => patch((s) => removeProfile(s, name)),
       clearOffsets: (id) =>
         patch((s) => {
           const offsets = { ...s.offsets };
           delete offsets[id];
-          return { ...s, offsets };
+          return withActiveProfile({ ...s, offsets });
         }),
     }),
     [ready, loadStatus, dropped, saveFailed, state, patch]

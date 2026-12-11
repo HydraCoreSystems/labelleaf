@@ -209,6 +209,16 @@ export const COPY = {
     heading: "LabelLeaf test sheet",
     notReady: "This sheet cannot print yet, so it cannot be calibrated. Pick another sheet in Print.",
     failed: "The test sheet did not start. Try again.",
+    limitReached: (inches: string) => `That is as far as it moves, ${inches} inch from the middle. If the crosses still sit off, check the paper size and Actual Size in the print window.`,
+    printersTitle: "Your printers",
+    printersHelp: "Name this printer to keep its numbers. Pick a name later to switch back to them.",
+    printerName: "Printer name",
+    printerNamePlaceholder: "For example, Office laser",
+    printerSave: "Save these numbers for this printer",
+    printerUse: (name: string) => `Use ${name}`,
+    printerRemove: (name: string) => `Remove ${name}`,
+    printerActive: (name: string) => `Now using the numbers saved for ${name}.`,
+    printerFull: "You can keep up to 8 printers. Remove one to add another.",
   },
 
   settings: {

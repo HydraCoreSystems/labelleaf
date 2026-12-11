@@ -50,8 +50,8 @@ describe("format layer", () => {
   });
 
   it("handles aff, cf, and sp with or without the dot", () => {
-    expect(checkName("hoya aff burmanica").offers[0].line1).toBe("Hoya burmanica aff.");
-    expect(checkName("hoya cf. burmanica").offers[0].line1).toBe("Hoya burmanica cf.");
+    expect(checkName("hoya aff burmanica").offers[0].line1).toBe("Hoya aff. burmanica");
+    expect(checkName("hoya cf. burmanica").offers[0].line1).toBe("Hoya cf. burmanica");
     expect(checkName("Hoya sp.").offers[0].line1).toBe("Hoya sp.");
   });
 

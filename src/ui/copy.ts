@@ -76,6 +76,15 @@ export const COPY = {
     },
   },
 
+  recovery: {
+    title: "About your saved labels",
+    damaged: "Your saved list could not be read. LabelLeaf kept a copy of it and started a new list.",
+    repaired: (n: number) => `${n} saved ${n === 1 ? "label" : "labels"} could not be read and ${n === 1 ? "was" : "were"} set aside. The rest of your list is here.`,
+    unreadable: "Your phone would not let LabelLeaf read your saved list. Nothing has been changed. Close the app and open it again. Until then, changes are not saved.",
+    saveFailed: "Your last change could not be saved. Check that your phone has free space, then try again.",
+    ok: "OK",
+  },
+
   print: {
     title: "Print",
     template: "Label sheet",

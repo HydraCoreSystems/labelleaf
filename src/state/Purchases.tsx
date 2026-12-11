@@ -23,6 +23,8 @@ interface Api {
   followPrint: (jobId: string, n: number, perPage: number[]) => void;
   /** Labels in Android print jobs still waiting. Not counted. Always zero on an iPhone. */
   held: number;
+  /** True once both copies of the free count are read. */
+  countsReady: boolean;
   setEntitlement: (e: Entitlement) => void;
 }
 
@@ -80,8 +82,8 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
 
   const unlimited = isEntitled(entitlement, Date.now());
   const api = useMemo<Api>(
-    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, followPrint, held, setEntitlement: setEnt }),
-    [counter, entitlement, unlimited, countLabels, followPrint, held]
+    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, followPrint, held, countsReady: countRead, setEntitlement: setEnt }),
+    [counter, entitlement, unlimited, countLabels, followPrint, held, countRead]
   );
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

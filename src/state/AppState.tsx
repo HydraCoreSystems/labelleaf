@@ -10,10 +10,17 @@ import {
   type CuttingRunInput,
   type QueueEntry,
 } from "../queue/queue";
-import { defaultState, loadState, saveState, type PersistedState } from "../storage/storage";
+import { createSaver, defaultState, loadStateChecked, type LoadStatus, type PersistedState } from "../storage/storage";
 
 interface Api {
+  /** True once the saved state has been read. Nothing shows the queue before this. */
   ready: boolean;
+  /** How the saved state read. Anything but missing and ok means the grower is told. */
+  loadStatus: LoadStatus;
+  /** Entries that could not be kept when the state was read. */
+  dropped: number;
+  /** True once saving has failed. It is raised once, not on every later save. */
+  saveFailed: boolean;
   state: PersistedState;
   add: (entry: QueueEntry) => void;
   update: (id: string, patch: Partial<Omit<QueueEntry, "id">>) => void;
@@ -33,14 +40,23 @@ const Ctx = createContext<Api | null>(null);
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(defaultState());
   const [ready, setReady] = useState(false);
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>("missing");
+  const [dropped, setDropped] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // Saving stays off when it could replace saved work that was never read.
+  const canSave = useRef(true);
+  const [saver] = useState(() => createSaver(AsyncStorage, { canSave: () => canSave.current, onFail: () => setSaveFailed(true) }));
   const latest = useRef(state);
   latest.current = state;
 
   useEffect(() => {
     let live = true;
-    loadState(AsyncStorage).then((s) => {
+    loadStateChecked(AsyncStorage).then((r) => {
       if (!live) return;
-      setState(s);
+      canSave.current = r.canSave;
+      setLoadStatus(r.status);
+      setDropped(r.dropped);
+      setState(r.state);
       setReady(true);
     });
     return () => {
@@ -49,14 +65,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (ready) void saveState(AsyncStorage, state);
-  }, [ready, state]);
+    if (!ready) return;
+    void saver(state);
+  }, [ready, state, saver]);
 
   const patch = useCallback((fn: (s: PersistedState) => PersistedState) => setState((s) => fn(s)), []);
 
   const api = useMemo<Api>(
     () => ({
       ready,
+      loadStatus,
+      dropped,
+      saveFailed,
       state,
       add: (entry) => patch((s) => ({ ...s, queue: addEntry(s.queue, entry) })),
       update: (id, p) => patch((s) => ({ ...s, queue: updateEntry(s.queue, id, p) })),
@@ -79,7 +99,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           return { ...s, offsets };
         }),
     }),
-    [ready, state, patch]
+    [ready, loadStatus, dropped, saveFailed, state, patch]
   );
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;

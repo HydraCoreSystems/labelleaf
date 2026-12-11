@@ -1,6 +1,7 @@
 # TEMPORARY. Removed before merge. Throwaway key, nothing is uploaded.
 name: Temporary print rehearsal
 on:
+  workflow_dispatch:
   push:
     branches: [ci/fix-list-rehearsal]
     paths: [e2e-temp/**, .github/workflows/zz-print-rehearsal.yml]

@@ -5,6 +5,7 @@ import { CULTIVARS, KEW, coveredGenera } from "../data";
 import { router } from "expo-router";
 import { useApp } from "../state/AppState";
 import { usePurchases } from "../state/Purchases";
+import { isEntitled } from "../core/entitlement";
 import { iapAvailable, manage, restore } from "../services/iap";
 import { Body, Caption, Card, Heading, Input, Note, Pill } from "../ui/components";
 import { COPY } from "../ui/copy";
@@ -72,7 +73,7 @@ export default function SettingsScreen() {
             restore()
               .then((e) => {
                 setEntitlement(e);
-                if (e.until === null || e.until <= Date.now()) setNote(COPY.paywall.nothingToRestore);
+                if (!isEntitled(e, Date.now())) setNote(COPY.paywall.nothingToRestore);
               })
               .catch(() => setNote(COPY.paywall.storeDown));
           }}

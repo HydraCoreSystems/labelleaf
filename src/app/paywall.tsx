@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { PLAN_ANNUAL, type PlanProduct } from "../core/entitlement";
+import { PLAN_ANNUAL, isEntitled, type PlanProduct } from "../core/entitlement";
 import { PRIVACY_URL, termsUrl } from "../core/links";
 import { buy, iapAvailable, loadPlans, restore } from "../services/iap";
 import { usePurchases } from "../state/Purchases";
@@ -66,7 +66,7 @@ export default function Paywall() {
     try {
       const e = await restore();
       setEntitlement(e);
-      if (e.until === null || e.until <= Date.now()) setMessage(COPY.paywall.nothingToRestore);
+      if (!isEntitled(e, Date.now())) setMessage(COPY.paywall.nothingToRestore);
     } catch {
       setDown(true);
     } finally {

@@ -63,7 +63,7 @@ async function acknowledgeMissed(): Promise<void> {
 async function ask(): Promise<Entitlement> {
   if (onPlay()) await acknowledgeMissed();
   const subs = (await iap().getActiveSubscriptions([...SUBSCRIPTION_SKUS])) as unknown as ActiveSub[];
-  const e = entitlementFrom(subs, Date.now());
+  const e = entitlementFrom(subs, Date.now(), Platform.OS);
   saveEntitlement(keychain, e);
   return e;
 }

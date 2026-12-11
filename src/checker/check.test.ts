@@ -50,8 +50,8 @@ describe("format layer", () => {
   });
 
   it("handles aff, cf, and sp with or without the dot", () => {
-    expect(checkName("hoya aff burmanica").offers[0].line1).toBe("Hoya burmanica aff.");
-    expect(checkName("hoya cf. burmanica").offers[0].line1).toBe("Hoya burmanica cf.");
+    expect(checkName("hoya aff burmanica").offers[0].line1).toBe("Hoya aff. burmanica");
+    expect(checkName("hoya cf. burmanica").offers[0].line1).toBe("Hoya cf. burmanica");
     expect(checkName("Hoya sp.").offers[0].line1).toBe("Hoya sp.");
   });
 
@@ -166,12 +166,14 @@ describe("Kew layer", () => {
   it("notes a name Kew does not list, and leaves it as typed", () => {
     const r = checkName("Fixtureleaf zzzzzz", opts);
     expect(r.offers.map((o) => o.layer)).toEqual(["format"]);
-    expect(r.notes[0]).toContain("does not list zzzzzz");
+    expect(r.kew.state).toBe("not_listed");
+    expect(r.kew.text).toContain("does not list Fixtureleaf zzzzzz");
   });
 
-  it("stays silent for a genus it does not cover", () => {
+  it("says a genus is not covered, and offers only the format", () => {
     const r = checkName("Othergenus alpha", opts);
     expect(r.offers.map((o) => o.layer)).toEqual(["format"]);
+    expect(r.kew.state).toBe("genus_not_covered");
     expect(r.notes).toEqual([]);
   });
 });
@@ -277,7 +279,8 @@ describe("crosses between two species", () => {
 
   it("says plainly that Kew does not cover crosses yet, and skips the Kew layer", () => {
     const r = checkName("Fixtureleaf alpha x bravo", { kew: FIXTURE_KEW });
-    expect(r.notes[0]).toContain("Kew checking does not cover crosses yet");
+    expect(r.kew.state).toBe("nothing_to_check");
+    expect(r.kew.text).toContain("Crosses are not checked against Kew");
     expect(r.offers.map((o) => o.layer)).toEqual(["format"]);
   });
 

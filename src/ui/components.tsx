@@ -1,7 +1,7 @@
 // Shared building blocks. Screens use these and set only layout values, so no
 // screen invents its own button, card, or input again.
 
-import React, { forwardRef, useState } from "react";
+import React, { forwardRef, useEffect, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -17,6 +17,8 @@ import {
 } from "react-native";
 import { Mark } from "./icons";
 import { fonts, radius, shadow, theme, type } from "./theme";
+import { previewFace, type Face } from "../pdf/preview";
+import type { TemplateId } from "../core/templates";
 
 /* ---------------------------------------------------------------- Button */
 
@@ -233,6 +235,60 @@ export function RichBody({ parts, style }: { parts: readonly (readonly [string, 
 /* --------------------------------------------------------- Label preview */
 
 /**
+ * One label drawn from the same layout the PDF uses. Until the layout is ready it shows the plain words.
+ */
+function PrintFace({ templateId, line1, line2, mark }: { templateId: TemplateId; line1: string; line2?: string; mark?: string }) {
+  const [face, setFace] = useState<Face | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    let live = true;
+    previewFace(templateId, { line1, line2: line2 ?? "", mark }).then((f) => live && setFace(f)).catch(() => live && setFace(null));
+    return () => {
+      live = false;
+    };
+  }, [templateId, line1, line2, mark]);
+  if (!face) {
+    return (
+      <View style={styles.previewText}>
+        <Text style={type.line1}>{line1 || " "}</Text>
+        {line2 ? <Text style={[type.line2, { marginTop: 2 }]}>{line2}</Text> : null}
+        {mark ? <Pill tone="clay" label={mark} /> : null}
+      </View>
+    );
+  }
+  const k = width / face.widthPt;
+  return (
+    <View
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+      style={{ width: "100%", aspectRatio: face.widthPt / face.heightPt, borderWidth: 1, borderColor: theme.border, borderRadius: 4 }}
+      accessible
+      accessibilityLabel={[line1, line2, mark].filter(Boolean).join(", ")}
+    >
+      {width > 0 &&
+        face.ops.map((o, i) => (
+          <Text
+            key={i}
+            numberOfLines={1}
+            style={{
+              position: "absolute",
+              left: o.x * k,
+              top: (o.baseline - o.size * 0.83) * k,
+              fontSize: o.size * k,
+              lineHeight: o.size * k * 1.15,
+              color: "#000",
+              fontWeight: o.font === "italic" ? "400" : "700",
+              fontStyle: o.font === "italic" ? "italic" : "normal",
+              fontFamily: o.font === "mono" ? "monospace" : undefined,
+            }}
+          >
+            {o.text}
+          </Text>
+        ))}
+    </View>
+  );
+}
+
+/**
  * A card with the proportions of the lead label, 3 to 1, holding the plant's
  * two lines and an optional cutting mark. It grows if its contents need more
  * room, and never gets shorter than 3 to 1.
@@ -247,7 +303,9 @@ export function LabelPreview({
   right,
   style,
   maxWidth,
+  face,
 }: {
+  face?: TemplateId;
   line1: string;
   line2?: string;
   mark?: string;
@@ -275,11 +333,19 @@ export function LabelPreview({
       <View style={styles.previewRule} />
       <View style={styles.previewBody}>
         <View style={styles.previewTop}>
-          <View style={styles.previewText}>
-            <Text style={type.line1}>{line1 || " "}</Text>
-            {line2 ? <Text style={[type.line2, { marginTop: 2 }]}>{line2}</Text> : null}
-          </View>
-          {mark ? <Pill tone="clay" label={mark} /> : null}
+          {face ? (
+            <View style={styles.previewText}>
+              <PrintFace templateId={face} line1={line1} line2={line2} mark={mark} />
+            </View>
+          ) : (
+            <>
+              <View style={styles.previewText}>
+                <Text style={type.line1}>{line1 || " "}</Text>
+                {line2 ? <Text style={[type.line2, { marginTop: 2 }]}>{line2}</Text> : null}
+              </View>
+              {mark ? <Pill tone="clay" label={mark} /> : null}
+            </>
+          )}
           {right}
         </View>
         {footer}

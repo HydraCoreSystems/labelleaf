@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { PLAN_ANNUAL, type PlanProduct } from "../core/entitlement";
+import { PLAN_ANNUAL, PLAN_MONTHLY, classifyBuyError, isEntitled, missingPlans, type PlanProduct } from "../core/entitlement";
 import { PRIVACY_URL, termsUrl } from "../core/links";
 import { buy, iapAvailable, loadPlans, restore } from "../services/iap";
 import { usePurchases } from "../state/Purchases";
@@ -53,8 +53,11 @@ export default function Paywall() {
     setMessage("");
     try {
       await buy(sku);
-    } catch {
-      setDown(true);
+    } catch (err) {
+      const outcome = classifyBuyError(err);
+      // A cancel is the grower's own choice: no failure card, and the plans stay as they were.
+      if (outcome === "noPlan") setMessage(COPY.paywall.planGone);
+      else if (outcome === "store") setDown(true);
     } finally {
       setWorking(false);
     }
@@ -66,7 +69,7 @@ export default function Paywall() {
     try {
       const e = await restore();
       setEntitlement(e);
-      if (e.until === null || e.until <= Date.now()) setMessage(COPY.paywall.nothingToRestore);
+      if (!isEntitled(e, Date.now())) setMessage(COPY.paywall.nothingToRestore);
     } catch {
       setDown(true);
     } finally {
@@ -93,6 +96,9 @@ export default function Paywall() {
             <View style={styles.gap} />
             <Button kind="secondary" label={COPY.paywall.tryAgain} onPress={load} />
           </Card>
+        ) : null}
+        {plans && missingPlans(plans).length > 0 ? (
+          <Note tone="warn">{COPY.paywall.planMissing(missingPlans(plans).map((id) => (id === PLAN_MONTHLY ? "monthly" : "yearly")))}</Note>
         ) : null}
         {plans?.map((p) => (
           <Card key={p.id} style={styles.card}>

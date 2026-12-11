@@ -20,19 +20,27 @@ export const SUBSCRIPTION_SKUS = [PLAN_ANNUAL, PLAN_MONTHLY] as const;
 export interface Entitlement {
   /** When the current paid period ends, in milliseconds. Null when there is no subscription. */
   until: number | null;
+  /**
+   * True when the store said a plan is active but gave no end date, which is what Google Play does.
+   * It stays true, offline or not, until the store gives a clear answer that nothing is active.
+   */
+  open?: boolean;
 }
 
 export const NO_ENTITLEMENT: Entitlement = { until: null };
 
-/** Active only while a paid period has not ended. Expired or none means the free count rules apply. */
+/** Active while a paid period has not ended, or while the store's last clear answer was active with no date. */
 export function isEntitled(e: Entitlement | null | undefined, now: number): boolean {
-  return !!e && typeof e.until === "number" && Number.isFinite(e.until) && e.until > now;
+  if (!e) return false;
+  if (e.open === true) return true;
+  return typeof e.until === "number" && Number.isFinite(e.until) && e.until > now;
 }
 
 /** Reads a saved entitlement. Anything damaged reads as none. */
 export function readEntitlement(raw: unknown): Entitlement {
-  const until = (raw as { until?: unknown } | null)?.until;
-  return { until: typeof until === "number" && Number.isFinite(until) ? until : null };
+  const r = (raw ?? {}) as { until?: unknown; open?: unknown };
+  const until = typeof r.until === "number" && Number.isFinite(r.until) ? r.until : null;
+  return r.open === true ? { until, open: true } : { until };
 }
 
 /** The slice of the store's answer this app reads. */
@@ -44,16 +52,24 @@ export interface ActiveSub {
 
 const DAY = 86_400_000;
 
-/** Works out the entitlement from the store's active subscriptions. Other products are ignored. */
-export function entitlementFrom(subs: ActiveSub[], now: number): Entitlement {
+/**
+ * Works out the entitlement from the store's active subscriptions. Other products are ignored.
+ *
+ * A clear answer is a list from the store. An active plan on Android has no date, so it stays active
+ * until a later clear answer says nothing is. Failing to reach the store is not an answer and never
+ * reaches this function. On an iPhone a plan with no date still counts for a day.
+ */
+export function entitlementFrom(subs: ActiveSub[], now: number, platform = "ios"): Entitlement {
   let until = 0;
+  let open = false;
   for (const s of subs) {
     if (!s.isActive || !(SUBSCRIPTION_SKUS as readonly string[]).includes(s.productId)) continue;
-    // An active plan with no date from the store counts for a day, then is asked about again.
-    const end = typeof s.expirationDateIOS === "number" && s.expirationDateIOS > 0 ? s.expirationDateIOS : now + DAY;
-    until = Math.max(until, end);
+    if (typeof s.expirationDateIOS === "number" && s.expirationDateIOS > 0) until = Math.max(until, s.expirationDateIOS);
+    else if (platform === "android") open = true;
+    else until = Math.max(until, now + DAY);
   }
-  return { until: until > now ? until : null };
+  const dated = until > now ? until : null;
+  return open ? { until: dated, open: true } : { until: dated };
 }
 
 /** The slice of a store product the paywall reads. */
@@ -120,4 +136,24 @@ export function needsAcknowledgement<T extends PlayPurchase>(purchases: T[]): T[
       p.purchaseState === "purchased" &&
       p.isAcknowledgedAndroid === false
   );
+}
+
+export type BuyOutcome = "cancelled" | "noPlan" | "store";
+
+/**
+ * Sorts a failed purchase into what the grower should be told. A cancel is the grower's own choice and gets
+ * no store failure card. A plan Play did not offer is said as such. Anything else is a store problem.
+ */
+export function classifyBuyError(err: unknown): BuyOutcome {
+  const e = (err ?? {}) as { code?: unknown; message?: unknown };
+  const code = typeof e.code === "string" ? e.code.toLowerCase() : "";
+  const message = typeof e.message === "string" ? e.message.toLowerCase() : "";
+  if (/cancel/.test(code) || /user[-_ ]?cancel|cancell?ed by (the )?user|user canceled/.test(message)) return "cancelled";
+  if (message.includes("sent no offer")) return "noPlan";
+  return "store";
+}
+
+/** The expected plans the store did not return. */
+export function missingPlans(plans: { id: string }[]): string[] {
+  return SUBSCRIPTION_SKUS.filter((sku) => !plans.some((p) => p.id === sku));
 }

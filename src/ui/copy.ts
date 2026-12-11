@@ -8,7 +8,8 @@ export const COPY = {
 
   queue: {
     title: "Your labels",
-    empty: "No labels yet. Tap Add a name to start.",
+    empty: (kewGroups: number) =>
+      `Prints plant labels on Avery 8257 and Avery 5160 sheets, US Letter, 30 labels to a sheet. The first 30 labels you print are free. You need a printer that can print from this phone. Names are checked against Kew for ${kewGroups} plant groups. Any other name stays exactly as you type it.`,
     emptyTitle: "Your bench is clear",
     reorder: "Drag to reorder",
     moveTitle: "Move this label",
@@ -30,6 +31,10 @@ export const COPY = {
     count: (n: number) => (n === 1 ? "1 label" : `${n} labels`),
     exportFailed: "The spreadsheet could not be shared. Try again.",
     tooLongOne: "Too long for the label. Shorten the name.",
+    charsOne: "A character here cannot be printed and will show as a question mark.",
+    charsMany: (n: number) => `${n} labels have a character that prints as a question mark. Look for the red note.`,
+    duplicate: "Duplicate",
+    feedbackPlay: "Rate or report a problem on Google Play",
     tooLongMany: (n: number) => `${n} labels are too long. Look for the red note.`,
     exportTitle: "LabelLeaf labels",
   },
@@ -40,6 +45,8 @@ export const COPY = {
     prompt: "Type the plant name",
     placeholder: "hoya carnosa krimson queen",
     help: "Type it your way. Pick a suggestion, or keep it exactly as you typed it.",
+    kewBoundary: (kewGroups: number) =>
+      `Kew checking covers ${kewGroups} plant groups. A name outside them is never changed, only tidied for capital letters and quotes.`,
     suggestions: "Suggestions",
     keep: "Keep exactly as typed",
     nothing: "Start typing to see suggestions.",
@@ -58,6 +65,7 @@ export const COPY = {
   cuttings: {
     title: "Add cuttings",
     howMany: "How many cuttings",
+    full: "This plant has used every mark from C01 to C99. No more cutting labels fit.",
     startAt: "First mark number",
     help: "Each cutting gets its own label with its own mark, like C08.",
     add: "Add labels",
@@ -73,8 +81,23 @@ export const COPY = {
     },
   },
 
+  recovery: {
+    title: "About your saved labels",
+    damaged: "Your saved list could not be read. LabelLeaf kept a copy of it and started a new list.",
+    repaired: (n: number) => `${n} saved ${n === 1 ? "label" : "labels"} could not be read and ${n === 1 ? "was" : "were"} set aside. The rest of your list is here.`,
+    unreadable: "Your phone would not let LabelLeaf read your saved list. Nothing has been changed. Close the app and open it again. Until then, changes are not saved.",
+    saveFailed: "Your last change could not be saved. Check that your phone has free space, then try again.",
+    ok: "OK",
+  },
+
   print: {
     title: "Print",
+    quantity: "Copies of this label",
+    quantityHelp: "Prints this label once for each copy, in a row on the sheet.",
+    fitFirst: (n: number) => `Print the first ${n} labels`,
+    fitHelp: (n: number, have: number) => `This list has ${n} labels and ${have} free labels are left. You can print the first ${have} now.`,
+    tooLongRun: (n: number) => `${n} labels in this run are too long for the label and will run past the edge.`,
+    charsRun: (n: number) => `${n} labels in this run have a character that prints as a question mark.`,
     template: "Label sheet",
     notReady: "Not ready to print yet. This sheet's layout has not been set up. Pick another sheet.",
     start: "Where to start on the sheet",
@@ -93,9 +116,13 @@ export const COPY = {
     working: "Making your sheet",
     noLabels: "Add a name first.",
     failed: "Printing did not start. Try again.",
-    waiting: "An earlier print is still waiting at the printer. Let it finish or cancel it, then print again.",
+    waiting: "An earlier print is still waiting or has failed. Open its print notification to restart or cancel it, then print again.",
     tipTitle: "Before you print",
-    tip: "Load the label sheet with the sticky side where your printer expects it. If labels land off center, use Calibrate.",
+    tip: "Load the label sheet with the sticky side where your printer expects it.",
+    calibrateFirstTitle: "Check alignment first",
+    calibrateFirst: "Print the test sheet on plain paper and hold it against a label sheet in the light. It takes a minute and saves a sheet of labels.",
+    calibrateFirstButton: "Check alignment",
+    buttonUnchecked: "Print without checking",
     // Each part is [words, bold].
     actualSize: [
       ["Print at ", false],
@@ -103,6 +130,14 @@ export const COPY = {
       [". Choose ", false],
       ["Actual Size", true],
       [" and turn off Fit to Page.", false],
+    ] as readonly (readonly [string, boolean])[],
+    // Android names only what its print window is known to show, and asks for 100 percent only if a scale choice is there.
+    actualSizeAndroid: [
+      ["Set the paper size to ", false],
+      ["Letter", true],
+      [". If your print window offers a scale or fit choice, set it to ", false],
+      ["100 percent", true],
+      [" and turn Fit to Page off.", false],
     ] as readonly (readonly [string, boolean])[],
     calibrate: "Calibrate",
     freeLeft: (n: number) => (n === 1 ? "1 free label left." : `${n} free labels left.`),
@@ -127,6 +162,8 @@ export const COPY = {
     tryAgain: "Try again",
     restore: "Restore purchases",
     restoring: "Checking",
+    planGone: "Google Play did not offer that plan just now. Nothing was charged. Try again in a moment.",
+    planMissing: (names: string[]) => `The ${names.join(" and ")} plan is not available right now, so only part of the offer is shown. Try again later to see all plans.`,
     nothingToRestore: "No active plan was found to restore.",
     terms: [
       "Payment is charged to your Apple Account at confirmation of purchase.",
@@ -160,6 +197,7 @@ export const COPY = {
     step2: "If a cross sits off center, tap the buttons to move it toward the middle of the label.",
     step3: "Print again until they land in the middle. LabelLeaf remembers your numbers.",
     printTest: "Print test sheet",
+    looksRight: "These numbers are right. Save them.",
     reset: "Go back to the starting numbers",
     sideways: "Sideways",
     vertical: "Up and down",
@@ -173,6 +211,16 @@ export const COPY = {
     heading: "LabelLeaf test sheet",
     notReady: "This sheet cannot print yet, so it cannot be calibrated. Pick another sheet in Print.",
     failed: "The test sheet did not start. Try again.",
+    limitReached: (inches: string) => `That is as far as it moves, ${inches} inch from the middle. If the crosses still sit off, check the paper size and Actual Size in the print window.`,
+    printersTitle: "Your printers",
+    printersHelp: "Name this printer to keep its numbers. Pick a name later to switch back to them.",
+    printerName: "Printer name",
+    printerNamePlaceholder: "For example, Office laser",
+    printerSave: "Save these numbers for this printer",
+    printerUse: (name: string) => `Use ${name}`,
+    printerRemove: (name: string) => `Remove ${name}`,
+    printerActive: (name: string) => `Now using the numbers saved for ${name}.`,
+    printerFull: "You can keep up to 8 printers. Remove one to add another.",
   },
 
   settings: {
@@ -188,9 +236,20 @@ export const COPY = {
     kewSome: (genera: string[], version: string | null) =>
       `Kew names are loaded for ${genera.join(", ")}${version ? `. Version ${version}.` : "."}`,
     kewVersion: (version: string | null) => (version ? `Kew names version: ${version}.` : "Kew names are not loaded yet."),
-    registerNone: "Cultivar registers are not loaded yet.",
     registerSome: (genera: string[]) => `Cultivar registers are loaded for ${genera.join(", ")}.`,
     privacy: "Everything stays on this phone. There is no account and no server.",
+    backupTitle: "Back up your work",
+    backupHelp:
+      "Saves your queue, cutting marks, mother links, settings and calibration as a file you keep. Your free label count is not part of it.",
+    backupExport: "Save a backup",
+    backupImportHelp: "To restore, open your backup file, copy all of its text and paste it here.",
+    backupImportPlaceholder: "Paste backup text",
+    backupImport: "Restore from backup",
+    backupDone: (n: number) => `Restored ${n} labels. Your earlier queue was replaced.`,
+    backupDropped: (n: number) => ` ${n} damaged items were left out.`,
+    backupBad: "That text is not a LabelLeaf backup, so nothing was changed.",
+    backupNewer: "That backup comes from a newer LabelLeaf. Update the app first. Nothing was changed.",
+    backupFailed: "The backup could not be shared. Nothing was changed.",
   },
 
   offers: {
@@ -218,3 +277,6 @@ export function describeOffsetShort(xIn: number, yIn: number): { sideways: strin
 /** The paywall's legal lines in the words of the store that takes the payment. */
 export const storeTerms = (platform: string): readonly string[] =>
   platform === "android" ? COPY.paywall.termsPlay : COPY.paywall.terms;
+
+/** The print size instruction that matches the print window the phone really shows. */
+export const printSizeParts = (platform: string) => (platform === "android" ? COPY.print.actualSizeAndroid : COPY.print.actualSize);

@@ -51,7 +51,18 @@ export interface Offer {
   reason: string;
 }
 
+/** What Kew's data says about a checked name. Every checked name gets one, so silence is never the answer. */
+export type KewState = "accepted" | "listed_not_accepted" | "not_listed" | "genus_not_covered" | "nothing_to_check";
+
+export interface KewAnswer {
+  state: KewState;
+  /** Plain words for the grower. */
+  text: string;
+}
+
 export interface CheckResult {
+  /** What Kew's data says about this name. */
+  kew: KewAnswer;
   /** Format offer first. The grower always picks. Nothing applies on its own. */
   offers: Offer[];
   /** Plain notes, for example that Kew does not list a name. */

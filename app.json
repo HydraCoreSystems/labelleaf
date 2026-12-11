@@ -23,13 +23,15 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.gatheringmoss.labelleaf",
-      "versionCode": 1,
+      "allowBackup": false,
+      "versionCode": 2,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.VIBRATE"
       ]
     },
     "web": {

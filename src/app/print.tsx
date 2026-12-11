@@ -1,10 +1,11 @@
 import { router } from "expo-router";
-import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TEMPLATE_ORDER, TEMPLATES, isPrintable, resolveOffsets } from "../core/templates";
 import { planRun, slotStates, type SlotState } from "../picker/slots";
 import { buildLabelPdf } from "../pdf/sheet";
+import { fitProblems } from "../pdf/preview";
 import { toLabelContent } from "../queue/queue";
 import { addLabels, printGate, labelsInRun } from "../core/counter";
 import { recordPrint } from "../core/printJobs";
@@ -27,7 +28,7 @@ import {
   Segmented,
   SheetDiagram,
 } from "../ui/components";
-import { COPY } from "../ui/copy";
+import { COPY, printSizeParts } from "../ui/copy";
 import { fonts, radius, shadow, theme, type } from "../ui/theme";
 
 export default function PrintScreen() {
@@ -36,6 +37,8 @@ export default function PrintScreen() {
   const template = TEMPLATES[state.settings.templateId];
   const printable = isPrintable(template);
   const offsets = resolveOffsets(template, state.offsets[template.id]);
+  // A sheet counts as checked once the grower has saved or moved its alignment numbers.
+  const checked = state.offsets[template.id] !== undefined;
 
   const [mode, setMode] = useState<"all" | "one">("all");
   const [oneId, setOneId] = useState<string | null>(state.queue[0]?.id ?? null);
@@ -43,10 +46,33 @@ export default function PrintScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const items = useMemo(
-    () => (mode === "all" ? state.queue : state.queue.filter((e) => e.id === oneId)),
-    [mode, oneId, state.queue]
-  );
+  const [qty, setQty] = useState(1);
+  const [limit, setLimit] = useState<number | null>(null);
+  const items = useMemo(() => {
+    const base = mode === "all" ? state.queue : Array.from({ length: qty }, () => state.queue.find((e) => e.id === oneId)).filter((e): e is NonNullable<typeof e> => !!e);
+    return limit !== null ? base.slice(0, limit) : base;
+  }, [mode, oneId, qty, limit, state.queue]);
+  // A change to the choices clears any earlier "print what fits" cut.
+  useEffect(() => setLimit(null), [mode, oneId, qty, state.queue.length]);
+
+  const [runWarn, setRunWarn] = useState({ tooLong: 0, chars: 0 });
+  useEffect(() => {
+    let live = true;
+    if (!isPrintable(template) || items.length === 0) {
+      setRunWarn({ tooLong: 0, chars: 0 });
+      return;
+    }
+    fitProblems(template.id, items.map(toLabelContent))
+      .then((p) => live && setRunWarn({ tooLong: p.filter((k) => k.includes("too_long")).length, chars: p.filter((k) => k.includes("characters")).length }))
+      .catch(() => live && setRunWarn({ tooLong: 0, chars: 0 }));
+    return () => {
+      live = false;
+    };
+  }, [items, template]);
+
+  const fullCount = mode === "all" ? state.queue.length : qty;
+  const wouldPass = unlimited || labelsInRun(fullCount) <= left;
+  const canFitSome = !unlimited && !wouldPass && left > 0 && limit === null;
   const perSheet = template.labelsPerSheet;
   const plan = useMemo(() => planRun(startSlot, items.length, perSheet), [startSlot, items.length, perSheet]);
   const columns = template.layout?.columns ?? 3;
@@ -69,7 +95,7 @@ export default function PrintScreen() {
     setBusy(true);
     try {
       const built = await buildLabelPdf({ template, offsets, items: items.map(toLabelContent), startSlot: plan.startSlot });
-      const result = await printPdf(built.bytes);
+      const result = await printPdf(built.bytes, plan.sheets.map((s) => s.filledSlots.length));
       // Counted only for a finished print. On an iPhone that is now. On Android the job is followed and
       // counted if and when it completes.
       recordPrint(result, labels, { count: (n) => countLabels(n), follow: followPrint });
@@ -125,9 +151,21 @@ export default function PrintScreen() {
                 <View style={styles.oneGap} />
                 {state.queue.map((e) => (
                   <Pressable key={e.id} onPress={() => setOneId(e.id)} accessibilityRole="radio" accessibilityState={{ selected: e.id === oneId }}>
-                    <LabelPreview compact line1={e.line1} line2={e.line2} mark={e.mark} selected={e.id === oneId} />
+                    <LabelPreview compact face={template.id} line1={e.line1} line2={e.line2} mark={e.mark ? (e.motherCode ? `${e.motherCode} ${e.mark}` : e.mark) : undefined} selected={e.id === oneId} />
                   </Pressable>
                 ))}
+              </View>
+            )}
+
+            {mode === "one" && (
+              <View style={styles.oneList}>
+                <Heading>{COPY.print.quantity}</Heading>
+                <Note>{COPY.print.quantityHelp}</Note>
+                <View style={styles.qtyRow}>
+                  <Button small kind="secondary" label="Fewer" disabled={qty <= 1} onPress={() => setQty((q) => Math.max(1, q - 1))} />
+                  <Text style={[type.section, styles.qtyNum]}>{qty}</Text>
+                  <Button small kind="secondary" label="More" disabled={qty >= 99} onPress={() => setQty((q) => Math.min(99, q + 1))} />
+                </View>
               </View>
             )}
 
@@ -177,14 +215,44 @@ export default function PrintScreen() {
               </View>
             </Card>
 
+            {!checked ? (
+              <Card style={styles.tip}>
+                <CardTitle>{COPY.print.calibrateFirstTitle}</CardTitle>
+                <View style={styles.tipText}>
+                  <Body>{COPY.print.calibrateFirst}</Body>
+                </View>
+                <View style={styles.tipText}>
+                  <Button tall label={COPY.print.calibrateFirstButton} onPress={() => router.push("/calibrate")} />
+                </View>
+              </Card>
+            ) : null}
+            {runWarn.tooLong > 0 ? <Note tone="warn">{COPY.print.tooLongRun(runWarn.tooLong)}</Note> : null}
+            {runWarn.chars > 0 ? <Note tone="warn">{COPY.print.charsRun(runWarn.chars)}</Note> : null}
             {error ? <Note tone="warn">{error}</Note> : null}
+            {canFitSome ? (
+              <Card style={styles.tip}>
+                <View style={styles.tipText}>
+                  <Body>{COPY.print.fitHelp(fullCount, left)}</Body>
+                </View>
+                <View style={styles.tipText}>
+                  <Button kind="secondary" label={COPY.print.fitFirst(left)} onPress={() => setLimit(left)} />
+                </View>
+              </Card>
+            ) : null}
+            {limit !== null ? <Note>{COPY.print.fitHelp(fullCount, left)}</Note> : null}
             <Band tone="warn" style={styles.actual}>
-              <RichBody parts={COPY.print.actualSize} />
+              <RichBody parts={printSizeParts(Platform.OS)} />
             </Band>
             {!unlimited ? <Note>{COPY.print.freeLeft(left)}</Note> : null}
-            <Button tall label={busy ? COPY.print.working : COPY.print.button} disabled={busy || items.length === 0} onPress={doPrint} />
+            <Button
+              tall={checked}
+              kind={checked ? "primary" : "secondary"}
+              label={busy ? COPY.print.working : checked ? COPY.print.button : COPY.print.buttonUnchecked}
+              disabled={busy || items.length === 0}
+              onPress={doPrint}
+            />
             <View style={styles.gap} />
-            <Button kind="secondary" label={COPY.print.calibrate} onPress={() => router.push("/calibrate")} />
+            {checked ? <Button kind="secondary" label={COPY.print.calibrate} onPress={() => router.push("/calibrate")} /> : null}
           </>
         )}
       </ScrollView>
@@ -200,6 +268,8 @@ const styles = StyleSheet.create({
   templateName: { ...type.section, fontSize: 17, marginBottom: 2 },
   mode: { marginTop: 8, marginBottom: 4 },
   oneList: { marginTop: 12 },
+  qtyRow: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 8 },
+  qtyNum: { minWidth: 36, textAlign: "center" },
   oneGap: { height: 8 },
   // The sheet itself: warm paper with a softer, wider shadow than other cards.
   paper: {

@@ -32,6 +32,8 @@ const iap = (): Iap => (loaded ??= require("expo-iap") as Iap);
 
 /** For tests only: hands in a stand in for the store library. The app itself never calls this. */
 export function injectStoreLibrary(lib: unknown): void {
+  // Metro folds NODE_ENV to "production" in a release build, so this body is dropped from the shipped bundle.
+  if (process.env.NODE_ENV === "production") return;
   loaded = lib as Iap;
 }
 
@@ -63,7 +65,7 @@ async function acknowledgeMissed(): Promise<void> {
 async function ask(): Promise<Entitlement> {
   if (onPlay()) await acknowledgeMissed();
   const subs = (await iap().getActiveSubscriptions([...SUBSCRIPTION_SKUS])) as unknown as ActiveSub[];
-  const e = entitlementFrom(subs, Date.now());
+  const e = entitlementFrom(subs, Date.now(), Platform.OS);
   saveEntitlement(keychain, e);
   return e;
 }

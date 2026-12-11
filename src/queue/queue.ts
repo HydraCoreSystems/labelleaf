@@ -16,6 +16,8 @@ export interface QueueEntry {
   kind: "plant" | "cutting";
   mark?: string; // cutting entries only, for example "C08"
   parentId?: string; // cutting entries only
+  motherCode?: string; // plant entries once they have cuttings, and their cutting entries: M07
+  madeOn?: string; // cutting entries only, YYYY-MM-DD
 }
 
 export const MAX_RUN = 99; // the mark has two digits
@@ -43,8 +45,40 @@ export function addEntry(queue: QueueEntry[], entry: QueueEntry): QueueEntry[] {
   return [...queue, entry];
 }
 
+/**
+ * Editing rules, so the mother link never lies:
+ * 1. Editing a mother's name also updates its queued cuttings, which are the same plant.
+ * 2. Editing a cutting to a different name makes it a plain plant label, with no mark and no mother code,
+ *    because it no longer claims to be that mother's cutting. The mother's record keeps its history.
+ * 3. Removing a mother leaves its queued cuttings in place, still carrying the mother code and mark.
+ */
 export function updateEntry(queue: QueueEntry[], id: string, patch: Partial<Omit<QueueEntry, "id">>): QueueEntry[] {
-  return queue.map((e) => (e.id === id ? { ...e, ...patch } : e));
+  const target = queue.find((e) => e.id === id);
+  if (!target) return queue;
+  const renamed = (patch.line1 !== undefined && patch.line1 !== target.line1) || (patch.line2 !== undefined && patch.line2 !== target.line2);
+  if (target.kind === "cutting" && renamed) {
+    return queue.map((e) => {
+      if (e.id !== id) return e;
+      const { mark: _m, parentId: _p, motherCode: _c, madeOn: _d, ...rest } = e;
+      return { ...rest, ...patch, kind: "plant" as const };
+    });
+  }
+  return queue.map((e) => {
+    if (e.id === id) return { ...e, ...patch };
+    if (renamed && target.kind === "plant" && e.parentId === id) {
+      return { ...e, line1: patch.line1 ?? e.line1, line2: patch.line2 ?? e.line2, name: patch.name !== undefined ? patch.name : e.name, typed: patch.typed ?? e.typed, source: patch.source ?? e.source };
+    }
+    return e;
+  });
+}
+
+/** A copy of one plant entry, placed straight after it. A cutting copy becomes a plain plant label, so no mark repeats. */
+export function duplicateEntry(queue: QueueEntry[], id: string, newId: string = newEntryId()): QueueEntry[] {
+  const at = queue.findIndex((e) => e.id === id);
+  if (at < 0) return queue;
+  const { mark: _m, parentId: _p, motherCode: _c, madeOn: _d, ...rest } = queue[at];
+  const copy: QueueEntry = { ...rest, id: newId, kind: "plant" };
+  return [...queue.slice(0, at + 1), copy, ...queue.slice(at + 1)];
 }
 
 export function removeEntry(queue: QueueEntry[], id: string): QueueEntry[] {
@@ -61,6 +95,18 @@ export function moveEntry(queue: QueueEntry[], id: string, toIndex: number): Que
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item);
   return next;
+}
+
+/**
+ * Where the cuttings screen starts. The start mark is held to C01 through C99 and the count to the room
+ * left after it, so a run that cannot fit is never offered. At C96 it offers four. When the marks are all
+ * used, full is true and nothing can be added.
+ */
+export function initialCuttingRun(next: number, wanted = 5): { start: number; count: number; full: boolean } {
+  const full = next > MAX_RUN;
+  const start = Math.min(Math.max(1, Math.floor(next) || 1), MAX_RUN);
+  const room = MAX_RUN - start + 1;
+  return { start, count: Math.max(1, Math.min(wanted, room)), full };
 }
 
 /** The next free sequence number for a plant's cuttings. */
@@ -80,6 +126,8 @@ export interface CuttingRunInput {
   count: number;
   startSeq?: number; // defaults to the next free number for this plant
   dateTaken?: string;
+  motherCode?: string; // the code kept for this mother, printed with each mark
+  madeOn?: string;
 }
 
 /**
@@ -126,26 +174,43 @@ export function addCuttingRun(queue: QueueEntry[], input: CuttingRunInput): Queu
       kind: "cutting",
       mark,
       parentId: parent.id,
+      ...(input.motherCode ? { motherCode: input.motherCode } : {}),
+      ...(input.madeOn ? { madeOn: input.madeOn } : {}),
     });
   }
 
   let insertAt = parentIndex + 1;
   while (insertAt < queue.length && queue[insertAt].parentId === parent.id) insertAt += 1;
-  return [...queue.slice(0, insertAt), ...created, ...queue.slice(insertAt)];
+  const withCode = input.motherCode ? queue.map((e, i) => (i === parentIndex ? { ...e, motherCode: input.motherCode } : e)) : queue;
+  return [...withCode.slice(0, insertAt), ...created, ...withCode.slice(insertAt)];
 }
 
-function csvField(value: string): string {
+/**
+ * A spreadsheet runs a cell that starts with = + - @ or a tab or return as a formula. A typed name could
+ * start that way, so such a cell gets a leading apostrophe, which spreadsheets show as plain text.
+ */
+export function neutralizeFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+function csvField(raw: string): string {
+  const value = neutralizeFormula(raw);
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
+/** Excel opens a CSV without this mark as the phone's old text type, and accents turn to junk. */
+export const CSV_BOM = "\uFEFF";
+
 /** The queue as a spreadsheet file (CSV), in print order. */
 export function queueToCsv(queue: QueueEntry[]): string {
-  const rows = [["Position", "Line 1", "Line 2", "Mark", "As typed"]];
-  queue.forEach((e, i) => rows.push([String(i + 1), e.line1, e.line2, e.mark ?? "", e.typed]));
+  const rows = [["Position", "Line 1", "Line 2", "Mother code", "Mark", "Made on", "As typed"]];
+  queue.forEach((e, i) =>
+    rows.push([String(i + 1), e.line1, e.line2, e.motherCode ?? "", e.mark ?? "", e.madeOn ?? "", e.typed])
+  );
   return rows.map((r) => r.map(csvField).join(",")).join("\r\n") + "\r\n";
 }
 
 /** The part of an entry that gets printed on its label. */
 export function toLabelContent(e: QueueEntry): { line1: string; line2: string; mark?: string } {
-  return { line1: e.line1, line2: e.line2, mark: e.mark };
+  return { line1: e.line1, line2: e.line2, mark: e.mark ? (e.motherCode ? `${e.motherCode} ${e.mark}` : e.mark) : undefined };
 }

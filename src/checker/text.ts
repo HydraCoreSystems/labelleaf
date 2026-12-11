@@ -17,9 +17,13 @@ export function looseKey(s: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
-/** Edit distance with insert, delete, and replace. */
-export function editDistance(a: string, b: string): number {
+/**
+ * Edit distance with insert, delete, and replace. With a limit, it gives up as soon as the answer must be
+ * above it and returns limit + 1, so a very long word costs almost nothing.
+ */
+export function editDistance(a: string, b: string, limit = Infinity): number {
   if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
   if (!a.length) return b.length;
   if (!b.length) return a.length;
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -30,6 +34,7 @@ export function editDistance(a: string, b: string): number {
       cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
     }
     prev = cur;
+    if (Math.min(...cur) > limit) return limit + 1;
   }
   return prev[b.length];
 }

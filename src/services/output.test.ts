@@ -24,7 +24,7 @@ vi.mock("expo", () => ({
         seen.jobs.push([uri, name]);
         return "job-1";
       },
-      state: async () => "created",
+      state: async () => ({ state: "created" }),
     };
   },
 }));
@@ -58,10 +58,20 @@ beforeEach(() => {
 describe("the print path", () => {
   it("on Android prints a cache file through the job module and hands back the job, counting nothing yet", async () => {
     platform.OS = "android";
-    expect(await printPdf(bytes)).toEqual({ kind: "job", jobId: "job-1" });
+    const result = await printPdf(bytes, [30, 12]);
+    expect(result).toEqual({ kind: "job", jobId: "job-1", perPage: [30, 12] });
     expect(seen.written).toEqual([bytes]);
-    expect(seen.jobs).toEqual([["file:///cache/labelleaf-labels.pdf", "labelleaf-labels.pdf"]]);
+    expect(seen.jobs).toHaveLength(1);
+    expect(seen.jobs[0][0]).toMatch(/^file:\/\/\/cache\/labelleaf-labels-\d+-[a-z0-9]+\.pdf$/);
+    expect(seen.jobs[0][1]).toBe("LabelLeaf labels");
     expect(seen.printed).toEqual([]);
+  });
+
+  it("gives every Android job its own file, so a waiting job's file is never replaced", async () => {
+    platform.OS = "android";
+    await printPdf(bytes);
+    await printPdf(bytes);
+    expect(new Set(seen.jobs.map((j) => j[0])).size).toBe(2);
   });
 
   it("on an iPhone is unchanged: the data address through expo-print, done when it returns", async () => {

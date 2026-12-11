@@ -20,9 +20,11 @@ interface Api {
   /** Counts labels that were printed, and keeps the count on the phone. */
   countLabels: (n: number) => void;
   /** Android: follows a print job and counts its labels only if it completes. */
-  followPrint: (jobId: string, n: number) => void;
+  followPrint: (jobId: string, n: number, perPage: number[]) => void;
   /** Labels in Android print jobs still waiting. Not counted. Always zero on an iPhone. */
   held: number;
+  /** True once both copies of the free count are read. */
+  countsReady: boolean;
   setEntitlement: (e: Entitlement) => void;
 }
 
@@ -57,31 +59,32 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const [held, setHeld] = useState(0);
+  const [pendingJobs, setPendingJobs] = useState(0);
   const [tracker] = useState(() =>
-    createPrintTracker({ store: AsyncStorage, stateOf: printJobState, onCompleted: countLabels, onHeld: setHeld })
+    createPrintTracker({ store: AsyncStorage, stateOf: printJobState, onCompleted: countLabels, onHeld: setHeld, onPending: setPendingJobs })
   );
-  const followPrint = useCallback((jobId: string, n: number) => void tracker.follow(jobId, n), [tracker]);
+  const followPrint = useCallback((jobId: string, n: number, perPage: number[]) => void tracker.follow(jobId, n, perPage), [tracker]);
 
-  // Android only. Waiting print jobs are asked about every second while the app is open, and again when
-  // it comes back to the front. Not before both copies of the count are read, so a job that finished
+  // Android only. Waiting print jobs are asked about every two seconds, and only while one is waiting,
+  // and again when the app comes back to the front. Not before both copies of the count are read, so a job that finished
   // cannot be added to the smaller one.
   useEffect(() => {
     if (Platform.OS !== "android" || !countRead) return;
     void tracker.check();
-    const timer = setInterval(() => void tracker.check(), 1000);
+    const timer = pendingJobs > 0 ? setInterval(() => void tracker.check(), 2000) : null;
     const awake = AppState.addEventListener("change", (s) => {
       if (s === "active") void tracker.check();
     });
     return () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
       awake.remove();
     };
-  }, [tracker, countRead]);
+  }, [tracker, countRead, pendingJobs]);
 
   const unlimited = isEntitled(entitlement, Date.now());
   const api = useMemo<Api>(
-    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, followPrint, held, setEntitlement: setEnt }),
-    [counter, entitlement, unlimited, countLabels, followPrint, held]
+    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, followPrint, held, countsReady: countRead, setEntitlement: setEnt }),
+    [counter, entitlement, unlimited, countLabels, followPrint, held, countRead]
   );
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

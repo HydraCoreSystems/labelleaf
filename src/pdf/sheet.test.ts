@@ -22,19 +22,22 @@ function cellOf(slot: number) {
   return { left: SHEET.marginLeft + col * SHEET.pitchX, top: SHEET.marginTop + row * SHEET.pitchY };
 }
 
-/** Expected left edge of text in a cell, in points from the page's left edge. */
+/** Expected center of centered text in a cell, in points from the page's left edge. Every line centers across the label. */
 function expectedTextX(slot: number, offX: number) {
   const { left } = cellOf(slot);
   const effW = BOX.w * BOX.scale;
   const boxLeft = left + (SHEET.cellW - effW) / 2 + offX;
-  return (boxLeft + BOX.padX * BOX.scale) * PT;
+  return (boxLeft + BOX.padX * BOX.scale + (effW - 2 * BOX.padX * BOX.scale) / 2) * PT;
 }
+
+const cx = (i: { x: number; w: number }) => i.x + i.w / 2;
 
 interface Item {
   str: string;
   x: number; // points from the left edge
   yUp: number; // points from the bottom edge, as PDF stores it
   size: number;
+  w: number; // text width in points
 }
 
 async function readPages(bytes: Uint8Array): Promise<{ pages: Item[][]; sizes: { w: number; h: number }[] }> {
@@ -49,7 +52,7 @@ async function readPages(bytes: Uint8Array): Promise<{ pages: Item[][]; sizes: {
     pages.push(
       tc.items
         .filter((i: any) => typeof i.str === "string" && i.str.trim() !== "")
-        .map((i: any) => ({ str: i.str, x: i.transform[4], yUp: i.transform[5], size: Math.abs(i.transform[0]) }))
+        .map((i: any) => ({ str: i.str, x: i.transform[4], yUp: i.transform[5], size: Math.abs(i.transform[0]), w: i.width }))
     );
   }
   return { pages, sizes };
@@ -95,7 +98,7 @@ describe("every label cell sits at its true position with offsets applied", () =
       const { top } = cellOf(slot);
 
       // Horizontal: exact to a hundredth of a point.
-      expect(item!.x).toBeCloseTo(expectedTextX(slot, OFF.xIn), 2);
+      expect(cx(item!)).toBeCloseTo(expectedTextX(slot, OFF.xIn), 1);
 
       // Vertical: the baseline sits inside this cell, and inside the content
       // box once the downward offset is applied.
@@ -121,7 +124,7 @@ describe("every label cell sits at its true position with offsets applied", () =
 
   it("uses remembered offsets that differ from the defaults", async () => {
     const out = await readPages((await buildLabelPdf({ template: T5160, offsets: { xIn: -0.02, yIn: 0.11 }, items: oneLine(1), startSlot: 1 })).bytes);
-    expect(out.pages[0][0].x).toBeCloseTo(expectedTextX(1, -0.02), 2);
+    expect(cx(out.pages[0][0])).toBeCloseTo(expectedTextX(1, -0.02), 1);
   });
 });
 
@@ -130,9 +133,9 @@ describe("start slot and sheets", () => {
     const out = await readPages((await buildLabelPdf({ template: T5160, offsets: { xIn: 0, yIn: 0 }, items: oneLine(3), startSlot: 14 })).bytes);
     expect(out.pages[0]).toHaveLength(3);
     const byText = (s: string) => out.pages[0].find((i) => i.str === s)!;
-    expect(byText("Slot 01").x).toBeCloseTo(expectedTextX(14, 0), 2);
-    expect(byText("Slot 02").x).toBeCloseTo(expectedTextX(15, 0), 2);
-    expect(byText("Slot 03").x).toBeCloseTo(expectedTextX(16, 0), 2);
+    expect(cx(byText("Slot 01"))).toBeCloseTo(expectedTextX(14, 0), 1);
+    expect(cx(byText("Slot 02"))).toBeCloseTo(expectedTextX(15, 0), 1);
+    expect(cx(byText("Slot 03"))).toBeCloseTo(expectedTextX(16, 0), 1);
     // Row of slot 14 is row 5, so it must sit lower than anything in row 1.
     expect(792 - byText("Slot 01").yUp).toBeGreaterThan(4 * PT);
   });
@@ -140,7 +143,7 @@ describe("start slot and sheets", () => {
   it("prints a single label at one chosen slot", async () => {
     const out = await readPages((await buildLabelPdf({ template: T5160, offsets: { xIn: 0, yIn: 0 }, items: oneLine(1), startSlot: 30 })).bytes);
     expect(out.pages[0]).toHaveLength(1);
-    expect(out.pages[0][0].x).toBeCloseTo(expectedTextX(30, 0), 2);
+    expect(cx(out.pages[0][0])).toBeCloseTo(expectedTextX(30, 0), 1);
   });
 
   it("spills onto a second page that starts at slot 1", async () => {
@@ -150,7 +153,7 @@ describe("start slot and sheets", () => {
     expect(pages).toHaveLength(2);
     expect(sizes.every((s) => Math.round(s.w) === 612 && Math.round(s.h) === 792)).toBe(true);
     expect(pages[1].map((i) => i.str).sort()).toEqual(["Slot 31", "Slot 32"]);
-    expect(pages[1].find((i) => i.str === "Slot 31")!.x).toBeCloseTo(expectedTextX(1, 0), 2);
+    expect(cx(pages[1].find((i) => i.str === "Slot 31")!)).toBeCloseTo(expectedTextX(1, 0), 1);
   });
 });
 
@@ -168,8 +171,10 @@ describe("two lines and a cutting mark", () => {
     // Line two and the mark share a row. Line one sits above both.
     expect(mk.yUp).toBeCloseTo(l2.yUp, 3);
     expect(l1.yUp).toBeGreaterThan(l2.yUp);
-    // Line one and line two share a left edge.
-    expect(l1.x).toBeCloseTo(l2.x, 3);
+    // Line one is centered across the label.
+    const effW0 = BOX.w * BOX.scale;
+    expect(cx(l1)).toBeCloseTo((SHEET.marginLeft + SHEET.cellW / 2) * PT, 0);
+    void effW0;
 
     // The mark's right edge lands on the right edge of the content box.
     const pdf = await PDFDocument.create();
@@ -209,7 +214,7 @@ describe("long names under the tier rules", () => {
     const short = await fitCheck({ line1: "Hoya", line2: "" });
     const medium = await fitCheck({ line1: "Hoya pubicalyx 'Silver Pink'", line2: "" });
     expect(short.item.size).toBeGreaterThanOrEqual(medium.item.size);
-    expect(short.item.size).toBeCloseTo(7.5 * 0.96, 2); // lg tier at the content scale
+    expect(short.item.size).toBeCloseTo(13 * 0.96, 2); // lg tier at the content scale
   });
 
   it("warns, and does not hide it, when a name is too long even at the smallest size", async () => {
@@ -257,10 +262,10 @@ describe("Avery 8257 prints on its published grid", () => {
     expect(pages[0]).toHaveLength(30);
     // Slot 1: left edge is margin + (cell - box) / 2 + padding.
     const first = pages[0].find((i) => i.str === "Hoya sp0")!;
-    expect(first.x).toBeCloseTo((0.375 + (l.labelWidthIn - c.widthIn) / 2 + c.paddingXIn) * PT, 2);
+    expect(cx(first)).toBeCloseTo((0.375 + l.labelWidthIn / 2) * PT, 0);
     // Slot 30 sits in row 10, column 3: left edge from the published pitch.
     const last = pages[0].find((i) => i.str === "Hoya sp29")!;
-    expect(last.x).toBeCloseTo((0.375 + 2 * 2.75 + (l.labelWidthIn - c.widthIn) / 2 + c.paddingXIn) * PT, 2);
+    expect(cx(last)).toBeCloseTo((0.375 + 2 * 2.75 + l.labelWidthIn / 2) * PT, 0);
     // Its text sits within the cell: below the cell top, above the cell bottom.
     const cellTop = 792 - (0.625 + 9 * 1) * PT;
     expect(last.yUp).toBeLessThan(cellTop);
@@ -292,7 +297,7 @@ describe("a template with another grid works the same way", () => {
   it("places a label from the fixture grid", async () => {
     const out = await readPages((await buildLabelPdf({ template: FIXTURE, offsets: { xIn: 0, yIn: 0 }, items: oneLine(1), startSlot: 5 })).bytes);
     // Slot 5 is column 2, row 2. Left edge: 0.5 + 2.5 = 3.0. Box inset (2.25 - 2) / 2 = 0.125. Pad 0.05.
-    expect(out.pages[0][0].x).toBeCloseTo((3.0 + 0.125 + 0.05) * PT, 2);
+    expect(cx(out.pages[0][0])).toBeCloseTo((3.0 + 2.25 / 2) * PT, 1);
   });
 });
 

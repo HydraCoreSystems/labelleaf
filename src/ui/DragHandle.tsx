@@ -12,7 +12,10 @@ export function DragHandle({
   onStart,
   onDrop,
   label,
+  onStep,
 }: {
+  /** Called with -1 to move the card up one place and 1 to move it down, for screen readers and switch access. */
+  onStep?: (direction: -1 | 1) => void;
   translateY: Animated.Value;
   onStart: () => void;
   onDrop: (dy: number) => void;
@@ -38,7 +41,17 @@ export function DragHandle({
   );
 
   return (
-    <View {...pan.panHandlers} style={styles.handle} accessibilityRole="adjustable" accessibilityLabel={label}>
+    <View {...pan.panHandlers} style={styles.handle} accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityActions={[
+        { name: "increment", label: "Move down" },
+        { name: "decrement", label: "Move up" },
+      ]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === "increment") onStep?.(1);
+        if (e.nativeEvent.actionName === "decrement") onStep?.(-1);
+      }}
+    >
       <GripIcon />
     </View>
   );

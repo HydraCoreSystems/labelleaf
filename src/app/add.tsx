@@ -1,10 +1,12 @@
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import React, { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { checkName } from "../checker/check";
+import { splitAsTyped } from "../checker/parse";
+import { MAX_NAME_LENGTH } from "../core/types";
 import type { Offer, OfferLayer } from "../checker/types";
-import { CULTIVARS, KEW } from "../data";
+import { CULTIVARS, KEW, coveredGenera } from "../data";
 import { entryFromOffer, entryFromTyped } from "../queue/queue";
 import { useApp } from "../state/AppState";
 import { Badge, Body, Button, Caption, Heading, Input, LabelPreview, Note, PressableCard, type BadgeKind } from "../ui/components";
@@ -12,6 +14,7 @@ import { COPY } from "../ui/copy";
 import { theme, type } from "../ui/theme";
 
 // The usual genus suggestion is a formatting help, so it wears the Format badge.
+const CHECK_DELAY_MS = 250;
 const BADGE_FOR_LAYER: Record<OfferLayer, BadgeKind> = { format: "format", kew: "kew", cultivar: "cultivar", usual: "format" };
 
 export default function AddScreen() {
@@ -21,10 +24,20 @@ export default function AddScreen() {
   const [typed, setTyped] = useState(editing?.typed ?? "");
 
   // Suggestions only. Nothing here changes the name until the grower taps.
+  // The check waits for a short pause in typing. The name as typed is cheap, so it always follows at once.
+  const [settled, setSettled] = useState(typed);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(typed), CHECK_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [typed]);
   const result = useMemo(
-    () => checkName(typed, { kew: KEW, cultivars: CULTIVARS, usualGenus: state.settings.usualGenus }),
-    [typed, state.settings.usualGenus]
+    () => checkName(settled, { kew: KEW, cultivars: CULTIVARS, usualGenus: state.settings.usualGenus }),
+    [settled, state.settings.usualGenus]
   );
+  const asTyped = useMemo(() => splitAsTyped(typed), [typed]);
+  const offers = settled === typed ? result.offers : [];
+  const notes = settled === typed ? result.notes : [];
+  const kewText = settled === typed && typed.trim().length > 0 ? result.kew.text : "";
 
   function accept(offer: Offer) {
     if (editing) {
@@ -37,9 +50,9 @@ export default function AddScreen() {
 
   function keepAsTyped() {
     if (editing) {
-      update(editing.id, { typed, line1: result.asTyped.line1, line2: result.asTyped.line2, name: null, source: "typed" });
+      update(editing.id, { typed, line1: asTyped.line1, line2: asTyped.line2, name: null, source: "typed" });
     } else {
-      add(entryFromTyped(typed, result.asTyped));
+      add(entryFromTyped(typed, asTyped));
     }
     router.back();
   }
@@ -55,7 +68,9 @@ export default function AddScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["bottom"]}>
       <Stack.Screen options={{ title: editing ? COPY.add.titleEdit : COPY.add.titleNew }} />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      {/* On Android the keyboard sat over the Keep button and swallowed taps meant for it. */}
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "android" ? "padding" : undefined}>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "android" ? "on-drag" : undefined}>
         <Heading first>{COPY.add.prompt}</Heading>
         <Input
           value={typed}
@@ -65,21 +80,25 @@ export default function AddScreen() {
           autoCorrect={false}
           spellCheck={false}
           autoFocus
+          maxLength={MAX_NAME_LENGTH}
         />
         <View style={styles.help}>
           <Note>{COPY.add.help}</Note>
+          <View style={styles.kewNote}>
+            <Note>{COPY.add.kewBoundary(coveredGenera(KEW).length)}</Note>
+          </View>
         </View>
 
         {hasText && (
           <View style={styles.previewWrap}>
             <Caption style={styles.previewCaption}>{COPY.add.previewTitle}</Caption>
-            <LabelPreview line1={result.asTyped.line1} line2={result.asTyped.line2} maxWidth={270} />
+            <LabelPreview face={state.settings.templateId} line1={asTyped.line1} line2={asTyped.line2} maxWidth={270} />
           </View>
         )}
 
         <Heading>{COPY.add.suggestions}</Heading>
         {!hasText && <Note>{COPY.add.nothing}</Note>}
-        {result.offers.map((offer) => (
+        {offers.map((offer) => (
           <PressableCard key={offer.id} onPress={() => accept(offer)}>
             <View style={styles.offerTop}>
               <View style={styles.offerText}>
@@ -91,7 +110,12 @@ export default function AddScreen() {
             {offer.reason ? <Body style={styles.reason}>{offer.reason}</Body> : null}
           </PressableCard>
         ))}
-        {result.notes.map((n) => (
+        {kewText ? (
+          <View style={styles.noteRow}>
+            <Note>{kewText}</Note>
+          </View>
+        ) : null}
+        {notes.map((n) => (
           <View key={n} style={styles.noteRow}>
             <Note>{n}</Note>
           </View>
@@ -110,6 +134,7 @@ export default function AddScreen() {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -118,6 +143,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.bg },
   body: { padding: 16, paddingBottom: 32 },
   help: { marginTop: 8 },
+  kewNote: { marginTop: 6 },
   previewWrap: { marginTop: 16 },
   previewCaption: { marginBottom: 6 },
   offerTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },

@@ -9,9 +9,10 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
-import { Platform, View } from "react-native";
-import { AppStateProvider } from "../state/AppState";
-import { PurchasesProvider } from "../state/Purchases";
+import { Alert, Platform, View } from "react-native";
+import { AppStateProvider, useApp } from "../state/AppState";
+import { gateOpen, recoveryMessage } from "../state/gate";
+import { PurchasesProvider, usePurchases } from "../state/Purchases";
 import { COPY } from "../ui/copy";
 import { Mark } from "../ui/icons";
 import { theme, type } from "../ui/theme";
@@ -42,14 +43,11 @@ export default function RootLayout() {
     return () => clearTimeout(t);
   }, []);
   const ready = loaded || !!error || waited;
-  useEffect(() => {
-    if (ready) SplashScreen.hideAsync().catch(() => {});
-  }, [ready]);
 
   return (
     <AppStateProvider>
       <PurchasesProvider>
-      {ready ? (
+      <Gate fontsReady={ready}>
         <>
           <StatusBar style="dark" />
           <Stack
@@ -81,8 +79,35 @@ export default function RootLayout() {
             <Stack.Screen name="settings" options={{ title: COPY.settings.title }} />
           </Stack>
         </>
-      ) : null}
+      </Gate>
       </PurchasesProvider>
     </AppStateProvider>
   );
+}
+
+/**
+ * Nothing is drawn until the fonts, the saved list and both copies of the free count are read. Without
+ * that, a screen could open on an empty list or a count of zero and then jump, or save over real work.
+ * It also tells the grower once if the saved list could not be read, and once if saving fails.
+ */
+function Gate({ fontsReady, children }: { fontsReady: boolean; children: React.ReactNode }) {
+  const { ready, loadStatus, dropped, saveFailed } = useApp();
+  const { countsReady } = usePurchases();
+  const open = gateOpen({ fontsReady, ready, countsReady });
+
+  useEffect(() => {
+    if (open) SplashScreen.hideAsync().catch(() => {});
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const body = recoveryMessage(loadStatus, dropped);
+    if (body) Alert.alert(COPY.recovery.title, body, [{ text: COPY.recovery.ok }]);
+  }, [open, loadStatus, dropped]);
+
+  useEffect(() => {
+    if (saveFailed) Alert.alert(COPY.recovery.title, COPY.recovery.saveFailed, [{ text: COPY.recovery.ok }]);
+  }, [saveFailed]);
+
+  return open ? <>{children}</> : null;
 }

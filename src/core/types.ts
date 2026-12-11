@@ -3,6 +3,9 @@
 // Left behind on purpose: the trade name field (nothing prints it in version
 // one), and every ledger, scan, and sales field from the Commerce Center.
 
+/** The longest plant name the app takes. Far longer than any label can show, so nothing real is lost. */
+export const MAX_NAME_LENGTH = 80;
+
 export type Qualifier = "" | "aff." | "cf." | "sp.";
 
 export type NameType = "Cultivar" | "Form" | "Descriptor";
@@ -10,6 +13,8 @@ export type NameType = "Cultivar" | "Form" | "Descriptor";
 export interface PlantName {
   genus: string;
   species: string;
+  /** A rank below species with its epithet, as the grower wrote it: "subsp. sana", "var. compacta", "f. variegata". */
+  infra?: string;
   qualifier: Qualifier;
   cultivar: string;
   name_type: NameType;

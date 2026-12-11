@@ -167,3 +167,29 @@ describe("the strict sanitizer", () => {
     expect(Math.abs(out.offsets.avery5160!.xIn)).toBeLessThan(5);
   });
 });
+
+describe("Avery 5160 starts at zero for new installs and keeps the old numbers for existing ones", () => {
+  it("a new install has no stored offsets, so the sheet starts at zero", async () => {
+    const r = await loadStateChecked(new MemoryStore(), () => 1);
+    expect(r.state.offsets.avery5160).toBeUndefined();
+    expect(r.state.zeroStart).toBe(true);
+  });
+
+  it("state saved by the earlier release gets the old numbers once, so nothing moves for existing growers", () => {
+    const out = sanitizeState(JSON.parse(state([entry()])));
+    expect(out.offsets.avery5160).toEqual({ xIn: 0.03, yIn: 0.07 });
+    expect(out.zeroStart).toBe(true);
+  });
+
+  it("an existing grower's own calibration is never overwritten", () => {
+    const out = sanitizeState(JSON.parse(state([], { offsets: { avery5160: { xIn: -0.02, yIn: 0.11 } } })));
+    expect(out.offsets.avery5160).toEqual({ xIn: -0.02, yIn: 0.11 });
+  });
+
+  it("after the move, resetting returns to zero and is not refilled at the next load", () => {
+    const migrated = sanitizeState(JSON.parse(state([])));
+    const reset = { ...migrated, offsets: {} };
+    const again = sanitizeState(JSON.parse(JSON.stringify(reset)));
+    expect(again.offsets.avery5160).toBeUndefined();
+  });
+});

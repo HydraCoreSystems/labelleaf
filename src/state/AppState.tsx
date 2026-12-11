@@ -4,6 +4,7 @@ import { clampOffset, type Offsets, type TemplateId } from "../core/templates";
 import {
   addCuttingRun,
   addEntry,
+  duplicateEntry,
   moveEntry,
   removeEntry,
   updateEntry,
@@ -11,6 +12,8 @@ import {
   type QueueEntry,
 } from "../queue/queue";
 import { createSaver, defaultState, loadStateChecked, type LoadStatus, type PersistedState } from "../storage/storage";
+import { isoDay, recordRun } from "../queue/mothers";
+import { removeProfile, saveProfile, useProfile, withActiveProfile } from "../storage/profiles";
 
 interface Api {
   /** True once the saved state has been read. Nothing shows the queue before this. */
@@ -27,6 +30,11 @@ interface Api {
   remove: (id: string) => void;
   move: (id: string, toIndex: number) => void;
   addRun: (input: CuttingRunInput) => void; // throws a plain message on bad input
+  replaceAll: (next: PersistedState) => void;
+  saveProfile: (name: string) => void;
+  useProfile: (name: string) => void;
+  removeProfile: (name: string) => void;
+  duplicate: (id: string) => void;
   clearQueue: () => void;
   setTemplate: (id: TemplateId) => void;
   setUsualGenus: (genus: string) => void;
@@ -80,23 +88,36 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       state,
       add: (entry) => patch((s) => ({ ...s, queue: addEntry(s.queue, entry) })),
       update: (id, p) => patch((s) => ({ ...s, queue: updateEntry(s.queue, id, p) })),
+      duplicate: (id) => patch((s) => ({ ...s, queue: duplicateEntry(s.queue, id) })),
       remove: (id) => patch((s) => ({ ...s, queue: removeEntry(s.queue, id) })),
       move: (id, toIndex) => patch((s) => ({ ...s, queue: moveEntry(s.queue, id, toIndex) })),
       addRun: (input) => {
         // Run against the latest queue first so a bad input throws here, to the screen.
-        const next = addCuttingRun(latest.current.queue, input);
-        patch((s) => ({ ...s, queue: next }));
+        const now = Date.now();
+        const cur = latest.current;
+        const parent = cur.queue.find((e) => e.id === input.parentId);
+        if (!parent) throw new Error("Plant not found");
+        // Dry run first, so a bad input throws before anything is recorded.
+        const dry = addCuttingRun(cur.queue, input);
+        const marks = dry.filter((e) => e.parentId === parent.id && e.mark && !cur.queue.some((q) => q.id === e.id)).map((e) => e.mark as string);
+        const { mothers, code } = recordRun(cur.mothers, parent, marks, now);
+        const next = addCuttingRun(cur.queue, { ...input, motherCode: code, madeOn: isoDay(now) });
+        patch((s) => ({ ...s, queue: next, mothers }));
       },
+      replaceAll: (next) => setState(next),
       clearQueue: () => patch((s) => ({ ...s, queue: [] })),
       setTemplate: (id) => patch((s) => ({ ...s, settings: { ...s.settings, templateId: id } })),
       setUsualGenus: (genus) => patch((s) => ({ ...s, settings: { ...s.settings, usualGenus: genus } })),
       setOffsets: (id, o) =>
-        patch((s) => ({ ...s, offsets: { ...s.offsets, [id]: { xIn: clampOffset(o.xIn), yIn: clampOffset(o.yIn) } } })),
+        patch((s) => withActiveProfile({ ...s, offsets: { ...s.offsets, [id]: { xIn: clampOffset(o.xIn), yIn: clampOffset(o.yIn) } } })),
+      saveProfile: (name) => patch((s) => saveProfile(s, name)),
+      useProfile: (name) => patch((s) => useProfile(s, name)),
+      removeProfile: (name) => patch((s) => removeProfile(s, name)),
       clearOffsets: (id) =>
         patch((s) => {
           const offsets = { ...s.offsets };
           delete offsets[id];
-          return { ...s, offsets };
+          return withActiveProfile({ ...s, offsets });
         }),
     }),
     [ready, loadStatus, dropped, saveFailed, state, patch]

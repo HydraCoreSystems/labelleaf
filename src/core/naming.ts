@@ -11,6 +11,7 @@ export type NamingFields = {
   species?: string | null;
   form_code?: string | null; // 'sp' | 'aff' | 'cf' | null
   hybrid?: boolean;
+  infra?: string | null; // "subsp. sana", "var. compacta", "f. variegata"
 };
 
 export type NameTypeFields = {
@@ -35,6 +36,8 @@ export function composeBotanicalLine1(fields: NamingFields): string {
 
   if (species) {
     let base = isHybrid ? `${genus} × ${species}` : `${genus} ${species}`;
+    const infra = (fields.infra ?? "").trim().replace(/\s+/g, " ");
+    if (infra) base += ` ${infra}`;
     if (formCode === "aff") base += " aff.";
     if (formCode === "cf") base += " cf.";
     return base.trim();

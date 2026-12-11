@@ -32,6 +32,8 @@ const iap = (): Iap => (loaded ??= require("expo-iap") as Iap);
 
 /** For tests only: hands in a stand in for the store library. The app itself never calls this. */
 export function injectStoreLibrary(lib: unknown): void {
+  // Metro folds NODE_ENV to "production" in a release build, so this body is dropped from the shipped bundle.
+  if (process.env.NODE_ENV === "production") return;
   loaded = lib as Iap;
 }
 

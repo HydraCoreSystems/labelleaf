@@ -115,20 +115,20 @@ describe("CSV export", () => {
   it("writes a header and one row per label in print order", () => {
     const q = addCuttingRun([plant("a", "Hoya burmanica", "'Silver'")], { parentId: "a", count: 2 });
     const csv = queueToCsv(q).split("\r\n");
-    expect(csv[0]).toBe("Position,Line 1,Line 2,Mark,As typed");
-    expect(csv[1]).toBe("1,Hoya burmanica,'Silver',,Hoya burmanica 'Silver'");
-    expect(csv[2]).toBe("2,Hoya burmanica,'Silver',C01,Hoya burmanica 'Silver'");
-    expect(csv[3]).toBe("3,Hoya burmanica,'Silver',C02,Hoya burmanica 'Silver'");
+    expect(csv[0]).toBe("Position,Line 1,Line 2,Mother code,Mark,Made on,As typed");
+    expect(csv[1]).toBe("1,Hoya burmanica,'Silver',,,,Hoya burmanica 'Silver'");
+    expect(csv[2]).toBe("2,Hoya burmanica,'Silver',,C01,,Hoya burmanica 'Silver'");
+    expect(csv[3]).toBe("3,Hoya burmanica,'Silver',,C02,,Hoya burmanica 'Silver'");
     expect(csv[4]).toBe("");
   });
 
   it("quotes fields with commas and doubles quote marks", () => {
     const e: QueueEntry = { ...plant("a", 'Name, with comma', 'say "hi"'), typed: "x" };
     const row = queueToCsv([e]).split("\r\n")[1];
-    expect(row).toBe('1,"Name, with comma","say ""hi""",,x');
+    expect(row).toBe('1,"Name, with comma","say ""hi""",,,,x');
   });
 
   it("exports an empty queue as just the header", () => {
-    expect(queueToCsv([])).toBe("Position,Line 1,Line 2,Mark,As typed\r\n");
+    expect(queueToCsv([])).toBe("Position,Line 1,Line 2,Mother code,Mark,Made on,As typed\r\n");
   });
 });

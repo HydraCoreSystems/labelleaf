@@ -31,6 +31,10 @@ export const COPY = {
     count: (n: number) => (n === 1 ? "1 label" : `${n} labels`),
     exportFailed: "The spreadsheet could not be shared. Try again.",
     tooLongOne: "Too long for the label. Shorten the name.",
+    charsOne: "A character here cannot be printed and will show as a question mark.",
+    charsMany: (n: number) => `${n} labels have a character that prints as a question mark. Look for the red note.`,
+    duplicate: "Duplicate",
+    feedbackPlay: "Rate or report a problem on Google Play",
     tooLongMany: (n: number) => `${n} labels are too long. Look for the red note.`,
     exportTitle: "LabelLeaf labels",
   },
@@ -61,6 +65,7 @@ export const COPY = {
   cuttings: {
     title: "Add cuttings",
     howMany: "How many cuttings",
+    full: "This plant has used every mark from C01 to C99. No more cutting labels fit.",
     startAt: "First mark number",
     help: "Each cutting gets its own label with its own mark, like C08.",
     add: "Add labels",
@@ -87,6 +92,12 @@ export const COPY = {
 
   print: {
     title: "Print",
+    quantity: "Copies of this label",
+    quantityHelp: "Prints this label once for each copy, in a row on the sheet.",
+    fitFirst: (n: number) => `Print the first ${n} labels`,
+    fitHelp: (n: number, have: number) => `This list has ${n} labels and ${have} free labels are left. You can print the first ${have} now.`,
+    tooLongRun: (n: number) => `${n} labels in this run are too long for the label and will run past the edge.`,
+    charsRun: (n: number) => `${n} labels in this run have a character that prints as a question mark.`,
     template: "Label sheet",
     notReady: "Not ready to print yet. This sheet's layout has not been set up. Pick another sheet.",
     start: "Where to start on the sheet",
@@ -151,6 +162,8 @@ export const COPY = {
     tryAgain: "Try again",
     restore: "Restore purchases",
     restoring: "Checking",
+    planGone: "Google Play did not offer that plan just now. Nothing was charged. Try again in a moment.",
+    planMissing: (names: string[]) => `The ${names.join(" and ")} plan is not available right now, so only part of the offer is shown. Try again later to see all plans.`,
     nothingToRestore: "No active plan was found to restore.",
     terms: [
       "Payment is charged to your Apple Account at confirmation of purchase.",
@@ -198,6 +211,16 @@ export const COPY = {
     heading: "LabelLeaf test sheet",
     notReady: "This sheet cannot print yet, so it cannot be calibrated. Pick another sheet in Print.",
     failed: "The test sheet did not start. Try again.",
+    limitReached: (inches: string) => `That is as far as it moves, ${inches} inch from the middle. If the crosses still sit off, check the paper size and Actual Size in the print window.`,
+    printersTitle: "Your printers",
+    printersHelp: "Name this printer to keep its numbers. Pick a name later to switch back to them.",
+    printerName: "Printer name",
+    printerNamePlaceholder: "For example, Office laser",
+    printerSave: "Save these numbers for this printer",
+    printerUse: (name: string) => `Use ${name}`,
+    printerRemove: (name: string) => `Remove ${name}`,
+    printerActive: (name: string) => `Now using the numbers saved for ${name}.`,
+    printerFull: "You can keep up to 8 printers. Remove one to add another.",
   },
 
   settings: {
@@ -213,9 +236,20 @@ export const COPY = {
     kewSome: (genera: string[], version: string | null) =>
       `Kew names are loaded for ${genera.join(", ")}${version ? `. Version ${version}.` : "."}`,
     kewVersion: (version: string | null) => (version ? `Kew names version: ${version}.` : "Kew names are not loaded yet."),
-    registerNone: "Cultivar registers are not loaded yet.",
     registerSome: (genera: string[]) => `Cultivar registers are loaded for ${genera.join(", ")}.`,
     privacy: "Everything stays on this phone. There is no account and no server.",
+    backupTitle: "Back up your work",
+    backupHelp:
+      "Saves your queue, cutting marks, mother links, settings and calibration as a file you keep. Your free label count is not part of it.",
+    backupExport: "Save a backup",
+    backupImportHelp: "To restore, open your backup file, copy all of its text and paste it here.",
+    backupImportPlaceholder: "Paste backup text",
+    backupImport: "Restore from backup",
+    backupDone: (n: number) => `Restored ${n} labels. Your earlier queue was replaced.`,
+    backupDropped: (n: number) => ` ${n} damaged items were left out.`,
+    backupBad: "That text is not a LabelLeaf backup, so nothing was changed.",
+    backupNewer: "That backup comes from a newer LabelLeaf. Update the app first. Nothing was changed.",
+    backupFailed: "The backup could not be shared. Nothing was changed.",
   },
 
   offers: {

@@ -1,6 +1,7 @@
-import { TEMPLATES, clampOffset, firstPrintableTemplate, type Offsets, type TemplateId } from "../core/templates";
+import { LEGACY_5160_OFFSETS, TEMPLATES, clampOffset, firstPrintableTemplate, type Offsets, type TemplateId } from "../core/templates";
 import { MAX_NAME_LENGTH, type NameType, type Qualifier } from "../core/types";
 import type { QueueEntry } from "../queue/queue";
+import { MAX_CUTTINGS_KEPT, MAX_MOTHERS, MOTHER_CODE, type MotherRecord } from "../queue/mothers";
 
 /** The small slice of storage the app needs. AsyncStorage fits it as is. */
 export interface KeyValueStore {
@@ -34,14 +35,31 @@ export interface AppSettings {
 export interface PersistedState {
   version: 1;
   queue: QueueEntry[];
+  /** Mother plants and the dated cuttings made from them. Kept after the print queue is cleared. */
+  mothers: MotherRecord[];
   settings: AppSettings;
   offsets: Partial<Record<TemplateId, Offsets>>;
+  /** Named printers, each with its own calibration. The current numbers above belong to the active one. */
+  profiles: PrinterProfile[];
+  activeProfile: string | null;
+  /**
+   * True once this install starts Avery 5160 at zero. State saved by the first Android and iPhone releases
+   * lacks it, and gets the old starting numbers written into it once, so nothing moves for existing growers.
+   */
+  zeroStart?: boolean;
 }
+
+export interface PrinterProfile {
+  name: string;
+  offsets: Partial<Record<TemplateId, Offsets>>;
+}
+export const MAX_PROFILES = 8;
+export const MAX_PROFILE_NAME = 30;
 
 export const STATE_KEY = "labelleaf.state.v1";
 
 export function defaultState(): PersistedState {
-  return { version: 1, queue: [], settings: { templateId: firstPrintableTemplate(), usualGenus: "" }, offsets: {} };
+  return { version: 1, queue: [], mothers: [], settings: { templateId: firstPrintableTemplate(), usualGenus: "" }, offsets: {}, profiles: [], activeProfile: null, zeroStart: true };
 }
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -59,6 +77,59 @@ const safeId = (v: unknown): string | null => {
   return id && id.trim() !== "" && !UNSAFE_IDS.has(id) ? id : null;
 };
 
+function readOffsets(v: unknown): PersistedState["offsets"] {
+  const out: PersistedState["offsets"] = {};
+  const o = isRecord(v) ? v : {};
+  for (const id of Object.keys(TEMPLATES) as TemplateId[]) {
+    const x = has(o, id) ? o[id] : undefined;
+    if (isRecord(x) && typeof x.xIn === "number" && typeof x.yIn === "number" && Number.isFinite(x.xIn) && Number.isFinite(x.yIn)) {
+      out[id] = { xIn: clampOffset(x.xIn), yIn: clampOffset(x.yIn) };
+    }
+  }
+  return out;
+}
+
+function readProfiles(v: unknown): PrinterProfile[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: PrinterProfile[] = [];
+  for (const p of v.slice(0, MAX_PROFILES)) {
+    if (!isRecord(p) || typeof p.name !== "string") continue;
+    const name = p.name.trim().slice(0, MAX_PROFILE_NAME);
+    if (!name || seen.has(name) || UNSAFE_IDS.has(name)) continue;
+    seen.add(name);
+    out.push({ name, offsets: readOffsets(p.offsets) });
+  }
+  return out;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Mother records, rebuilt field by field. Duplicate codes keep the first. */
+function readMothers(v: unknown): MotherRecord[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: MotherRecord[] = [];
+  for (const m of v.slice(0, MAX_MOTHERS)) {
+    if (!isRecord(m) || typeof m.code !== "string" || !MOTHER_CODE.test(m.code) || seen.has(m.code)) continue;
+    const line1 = cap(m.line1);
+    const line2 = cap(m.line2);
+    const createdOn = typeof m.createdOn === "string" && DAY.test(m.createdOn) ? m.createdOn : null;
+    if (line1 === null || line2 === null || !createdOn) continue;
+    const cuttings: MotherRecord["cuttings"] = [];
+    if (Array.isArray(m.cuttings)) {
+      for (const c of m.cuttings.slice(0, MAX_CUTTINGS_KEPT)) {
+        if (isRecord(c) && typeof c.mark === "string" && MARK.test(c.mark) && typeof c.madeOn === "string" && DAY.test(c.madeOn)) {
+          cuttings.push({ mark: c.mark, madeOn: c.madeOn });
+        }
+      }
+    }
+    seen.add(m.code);
+    out.push({ code: m.code, line1, line2, createdOn, cuttings });
+  }
+  return out;
+}
+
 const QUALIFIERS = ["", "aff.", "cf.", "sp."];
 const NAME_TYPES = ["Cultivar", "Form", "Descriptor"];
 
@@ -72,7 +143,16 @@ function readName(v: unknown): QueueEntry["name"] {
   if (typeof v.qualifier !== "string" || !QUALIFIERS.includes(v.qualifier)) return null;
   if (typeof v.name_type !== "string" || !NAME_TYPES.includes(v.name_type)) return null;
   if (typeof v.hybrid !== "boolean") return null;
-  return { genus, species, qualifier: v.qualifier as Qualifier, cultivar, name_type: v.name_type as NameType, hybrid: v.hybrid };
+  const infra = cap(v.infra, 80);
+  return {
+    genus,
+    species,
+    ...(infra ? { infra } : {}),
+    qualifier: v.qualifier as Qualifier,
+    cultivar,
+    name_type: v.name_type as NameType,
+    hybrid: v.hybrid,
+  };
 }
 
 /**
@@ -93,6 +173,8 @@ export function sanitizeEntry(raw: unknown): QueueEntry | null {
   if (typeof raw.mark === "string" && MARK.test(raw.mark)) entry.mark = raw.mark;
   const parent = safeId(raw.parentId);
   if (parent) entry.parentId = parent;
+  if (typeof raw.motherCode === "string" && MOTHER_CODE.test(raw.motherCode)) entry.motherCode = raw.motherCode;
+  if (typeof raw.madeOn === "string" && DAY.test(raw.madeOn)) entry.madeOn = raw.madeOn;
   return entry;
 }
 
@@ -132,7 +214,13 @@ export function sanitizeStateReport(raw: unknown): Sanitized {
     }
   }
 
-  return { state: { version: 1, queue, settings: { templateId, usualGenus }, offsets }, dropped };
+  const profiles = readProfiles(raw.profiles);
+  const active = typeof raw.activeProfile === "string" && profiles.some((p) => p.name === raw.activeProfile) ? raw.activeProfile : null;
+
+  // Saved by an earlier release: keep the old Avery 5160 starting numbers for this install, once.
+  const zeroStart = raw.zeroStart === true;
+  if (!zeroStart && !offsets.avery5160) offsets.avery5160 = { ...LEGACY_5160_OFFSETS };
+  return { state: { version: 1, queue, mothers: readMothers(raw.mothers), settings: { templateId, usualGenus }, offsets, profiles, activeProfile: active, zeroStart: true }, dropped };
 }
 
 export const sanitizeState = (raw: unknown): PersistedState => sanitizeStateReport(raw).state;

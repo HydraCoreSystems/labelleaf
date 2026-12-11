@@ -164,12 +164,29 @@ export function layoutLabel(
   const leftPt = inToPt(boxLeft + padX);
   const ops: DrawOp[] = [];
 
+  // Product rule: each line is centered across the label. A cutting mark sits at the right end of line two,
+  // and the cultivar centers in the room left of it.
+  const centered = (text: string, font: PDFFont, size: number, roomLeft: number, roomWidth: number) =>
+    roomLeft + Math.max(0, (roomWidth - font.widthOfTextAtSize(text, size)) / 2);
+
   if (l1.text) {
-    ops.push({ text: l1.text, x: leftPt, baseline: blockTopPt + f1.size * BASELINE_RATIO, size: f1.size, font: "bold" });
+    ops.push({
+      text: l1.text,
+      x: centered(l1.text, fonts.bold, f1.size, leftPt, availPt),
+      baseline: blockTopPt + f1.size * BASELINE_RATIO,
+      size: f1.size,
+      font: "bold",
+    });
   }
   const row2Top = blockTopPt + row1H + gapPt;
   if (l2.text) {
-    ops.push({ text: l2.text, x: leftPt, baseline: row2Top + f2.size * BASELINE_RATIO, size: f2.size, font: "italic" });
+    ops.push({
+      text: l2.text,
+      x: centered(l2.text, fonts.italic, f2.size, leftPt, avail2),
+      baseline: row2Top + f2.size * BASELINE_RATIO,
+      size: f2.size,
+      font: "italic",
+    });
   }
   if (mk.text) {
     const rightPt = inToPt(boxLeft + effW - padX);

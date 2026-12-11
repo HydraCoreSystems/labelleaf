@@ -93,9 +93,9 @@ describe("sanitizeState", () => {
   });
 
   it("ignores offsets that are not numbers and clamps ones that are too large", () => {
-    const s = sanitizeState({ offsets: { avery5160: { xIn: "a", yIn: 1 }, avery8257: { xIn: 5, yIn: -5 } } });
+    const s = sanitizeState({ zeroStart: true, offsets: { avery5160: { xIn: "a", yIn: 1 }, avery8257: { xIn: 5, yIn: -5 } } });
     expect(s.offsets.avery5160).toBeUndefined();
-    expect(s.offsets.avery8257).toEqual({ xIn: 0.25, yIn: -0.25 });
+    expect(s.offsets.avery8257).toEqual({ xIn: 0.5, yIn: -0.5 });
   });
 
   it("handles non object input", () => {

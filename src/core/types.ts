@@ -13,6 +13,8 @@ export type NameType = "Cultivar" | "Form" | "Descriptor";
 export interface PlantName {
   genus: string;
   species: string;
+  /** A rank below species with its epithet, as the grower wrote it: "subsp. sana", "var. compacta", "f. variegata". */
+  infra?: string;
   qualifier: Qualifier;
   cultivar: string;
   name_type: NameType;

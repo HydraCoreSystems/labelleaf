@@ -63,6 +63,18 @@ export function moveEntry(queue: QueueEntry[], id: string, toIndex: number): Que
   return next;
 }
 
+/**
+ * Where the cuttings screen starts. The start mark is held to C01 through C99 and the count to the room
+ * left after it, so a run that cannot fit is never offered. At C96 it offers four. When the marks are all
+ * used, full is true and nothing can be added.
+ */
+export function initialCuttingRun(next: number, wanted = 5): { start: number; count: number; full: boolean } {
+  const full = next > MAX_RUN;
+  const start = Math.min(Math.max(1, Math.floor(next) || 1), MAX_RUN);
+  const room = MAX_RUN - start + 1;
+  return { start, count: Math.max(1, Math.min(wanted, room)), full };
+}
+
 /** The next free sequence number for a plant's cuttings. */
 export function nextCuttingSeq(queue: QueueEntry[], parentId: string): number {
   let highest = 0;
@@ -134,9 +146,21 @@ export function addCuttingRun(queue: QueueEntry[], input: CuttingRunInput): Queu
   return [...queue.slice(0, insertAt), ...created, ...queue.slice(insertAt)];
 }
 
-function csvField(value: string): string {
+/**
+ * A spreadsheet runs a cell that starts with = + - @ or a tab or return as a formula. A typed name could
+ * start that way, so such a cell gets a leading apostrophe, which spreadsheets show as plain text.
+ */
+export function neutralizeFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+function csvField(raw: string): string {
+  const value = neutralizeFormula(raw);
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
+
+/** Excel opens a CSV without this mark as the phone's old text type, and accents turn to junk. */
+export const CSV_BOM = "\uFEFF";
 
 /** The queue as a spreadsheet file (CSV), in print order. */
 export function queueToCsv(queue: QueueEntry[]): string {

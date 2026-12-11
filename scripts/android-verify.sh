@@ -33,7 +33,7 @@ PERMS="$(grep -o '<uses-permission[^>]*>' <<< "$MANIFEST" || true)"
 NAMES="$(sed -n 's/.*android:name="\([^"]*\)".*/\1/p' <<< "$PERMS")"
 sort -u <<< "$NAMES"
 grep -qx 'com.android.vending.BILLING' <<< "$NAMES" || { echo "FAIL: the Play billing permission is missing"; FAIL=1; }
-for BAD in SYSTEM_ALERT_WINDOW READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE RECORD_AUDIO CAMERA ACCESS_FINE_LOCATION; do
+for BAD in VIBRATE SYSTEM_ALERT_WINDOW READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE RECORD_AUDIO CAMERA ACCESS_FINE_LOCATION; do
   if grep -qx "android.permission.$BAD" <<< "$NAMES"; then echo "FAIL: $BAD is present"; FAIL=1; fi
 done
 if grep -q 'com.google.android.gms.permission.AD_ID' <<< "$NAMES"; then echo "FAIL: advertising ID permission is present"; FAIL=1; fi

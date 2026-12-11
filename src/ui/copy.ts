@@ -61,6 +61,7 @@ export const COPY = {
   cuttings: {
     title: "Add cuttings",
     howMany: "How many cuttings",
+    full: "This plant has used every mark from C01 to C99. No more cutting labels fit.",
     startAt: "First mark number",
     help: "Each cutting gets its own label with its own mark, like C08.",
     add: "Add labels",
@@ -213,7 +214,6 @@ export const COPY = {
     kewSome: (genera: string[], version: string | null) =>
       `Kew names are loaded for ${genera.join(", ")}${version ? `. Version ${version}.` : "."}`,
     kewVersion: (version: string | null) => (version ? `Kew names version: ${version}.` : "Kew names are not loaded yet."),
-    registerNone: "Cultivar registers are not loaded yet.",
     registerSome: (genera: string[]) => `Cultivar registers are loaded for ${genera.join(", ")}.`,
     privacy: "Everything stays on this phone. There is no account and no server.",
   },

@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MAX_RUN, nextCuttingSeq } from "../queue/queue";
+import { MAX_RUN, initialCuttingRun, nextCuttingSeq } from "../queue/queue";
 import { useApp } from "../state/AppState";
 import { Button, Caption, Chip, LabelPreview, Note, StepperRow } from "../ui/components";
 import { COPY } from "../ui/copy";
@@ -16,8 +16,9 @@ export default function CuttingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state, addRun } = useApp();
   const parent = state.queue.find((e) => e.id === id);
-  const [count, setCount] = useState(5);
-  const [start, setStart] = useState(parent ? nextCuttingSeq(state.queue, parent.id) : 1);
+  const first = initialCuttingRun(parent ? nextCuttingSeq(state.queue, parent.id) : 1);
+  const [count, setCount] = useState(first.count);
+  const [start, setStart] = useState(first.start);
   const [error, setError] = useState("");
 
   function submit() {
@@ -71,9 +72,10 @@ export default function CuttingsScreen() {
         </View>
         <Caption style={styles.chipCaption}>{COPY.cuttings.chipCaption(count, markFor(last))}</Caption>
 
+        {first.full ? <Note tone="warn">{COPY.cuttings.full}</Note> : null}
         {error ? <Note tone="warn">{error}</Note> : null}
         <View style={styles.submit}>
-          <Button label={COPY.cuttings.add} onPress={submit} />
+          <Button label={COPY.cuttings.add} disabled={first.full || last > MAX_RUN} onPress={submit} />
         </View>
       </ScrollView>
     </SafeAreaView>

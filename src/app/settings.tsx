@@ -56,9 +56,11 @@ export default function SettingsScreen() {
           ) : (
             <Body>{COPY.settings.kewNone}</Body>
           )}
-          <View style={styles.register}>
-            <Body>{registerGenera.length ? COPY.settings.registerSome(registerGenera) : COPY.settings.registerNone}</Body>
-          </View>
+          {registerGenera.length ? (
+            <View style={styles.register}>
+              <Body>{COPY.settings.registerSome(registerGenera)}</Body>
+            </View>
+          ) : null}
         </Card>
 
         <PlanCard

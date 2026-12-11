@@ -4,6 +4,7 @@ import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 import type { PrintResult } from "../core/printJobs";
 import { pdfDataUri } from "../pdf/base64";
+import { CSV_BOM } from "../queue/queue";
 import { startPrintJob } from "./printJob";
 
 /**
@@ -33,7 +34,7 @@ export async function printPdf(bytes: Uint8Array, perPage: number[] = []): Promi
 export async function shareCsv(csv: string, dialogTitle: string): Promise<void> {
   const file = new File(Paths.cache, "labelleaf-labels.csv");
   file.create({ overwrite: true });
-  await file.write(csv);
+  await file.write(CSV_BOM + csv);
   await Sharing.shareAsync(file.uri, {
     mimeType: "text/csv",
     UTI: "public.comma-separated-values-text",

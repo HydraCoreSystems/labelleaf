@@ -1,4 +1,4 @@
-import { TEMPLATES, clampOffset, firstPrintableTemplate, type Offsets, type TemplateId } from "../core/templates";
+import { LEGACY_5160_OFFSETS, TEMPLATES, clampOffset, firstPrintableTemplate, type Offsets, type TemplateId } from "../core/templates";
 import { MAX_NAME_LENGTH, type NameType, type Qualifier } from "../core/types";
 import type { QueueEntry } from "../queue/queue";
 
@@ -36,12 +36,17 @@ export interface PersistedState {
   queue: QueueEntry[];
   settings: AppSettings;
   offsets: Partial<Record<TemplateId, Offsets>>;
+  /**
+   * True once this install starts Avery 5160 at zero. State saved by the first Android and iPhone releases
+   * lacks it, and gets the old starting numbers written into it once, so nothing moves for existing growers.
+   */
+  zeroStart?: boolean;
 }
 
 export const STATE_KEY = "labelleaf.state.v1";
 
 export function defaultState(): PersistedState {
-  return { version: 1, queue: [], settings: { templateId: firstPrintableTemplate(), usualGenus: "" }, offsets: {} };
+  return { version: 1, queue: [], settings: { templateId: firstPrintableTemplate(), usualGenus: "" }, offsets: {}, zeroStart: true };
 }
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -132,7 +137,10 @@ export function sanitizeStateReport(raw: unknown): Sanitized {
     }
   }
 
-  return { state: { version: 1, queue, settings: { templateId, usualGenus }, offsets }, dropped };
+  // Saved by an earlier release: keep the old Avery 5160 starting numbers for this install, once.
+  const zeroStart = raw.zeroStart === true;
+  if (!zeroStart && !offsets.avery5160) offsets.avery5160 = { ...LEGACY_5160_OFFSETS };
+  return { state: { version: 1, queue, settings: { templateId, usualGenus }, offsets, zeroStart: true }, dropped };
 }
 
 export const sanitizeState = (raw: unknown): PersistedState => sanitizeStateReport(raw).state;

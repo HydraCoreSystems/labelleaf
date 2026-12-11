@@ -120,7 +120,7 @@ describe("acceptance: nothing changes a name behind the grower's back", () => {
 
 describe("acceptance: the free build carries everything", () => {
   it("has no tier, plan, or purchase anywhere in the stored state", () => {
-    expect(Object.keys(defaultState()).sort()).toEqual(["offsets", "queue", "settings", "version"]);
+    expect(Object.keys(defaultState()).sort()).toEqual(["offsets", "queue", "settings", "version", "zeroStart"]);
     expect(Object.keys(defaultState().settings).sort()).toEqual(["templateId", "usualGenus"]);
   });
 

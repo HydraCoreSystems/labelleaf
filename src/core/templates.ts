@@ -64,8 +64,11 @@ export interface TemplateDef {
  * vertical pitch 1in (no row gap), margins top and bottom 0.5in, left and right
  * 0.1875in.
  *
- * Offsets and scale are measured, not published. Both were read off physical
- * prints on Phil's printer:
+ * Scale is measured, not published, and so were the offsets below, but the offsets belong to one
+ * printer, so they are NOT the starting point for new growers: a new install starts at zero and each
+ * grower checks alignment on the calibration screen. Installs made before this change keep these numbers
+ * (LEGACY_5160_OFFSETS) so their prints do not move. The numbers were read off physical prints on
+ * Phil's printer:
  * - yIn +0.07 (about 5pt, 1.8mm): text printed about 0.10in too high because
  *   of the printer's feed lead edge offset, so content moves down.
  * - xIn +0.03 (about 2pt, 0.8mm): text touched the left die cut edge, so
@@ -76,6 +79,9 @@ export interface TemplateDef {
  * The Commerce Center held a QR code in this safe zone. LabelLeaf has none, so
  * its text uses more of the width, and the zone itself stays as measured.
  */
+/** What every install before the zero start used for Avery 5160. Kept for them, never given to a new install. */
+export const LEGACY_5160_OFFSETS: Offsets = { xIn: 0.03, yIn: 0.07 };
+
 const AVERY_5160: TemplateDef = {
   id: "avery5160",
   name: "Avery 5160",
@@ -98,7 +104,7 @@ const AVERY_5160: TemplateDef = {
     paddingYIn: 0.02,
     scale: 0.96,
   },
-  defaultOffsets: { xIn: 0.03, yIn: 0.07 },
+  defaultOffsets: { xIn: 0, yIn: 0 },
   provenance: "Lifted from the Commerce Center. Offsets measured from physical prints.",
 };
 

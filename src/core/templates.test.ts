@@ -34,7 +34,7 @@ describe("Avery 5160 geometry, lifted from the Commerce Center", () => {
   });
 
   it("keeps the measured calibration numbers", () => {
-    expect(t.defaultOffsets).toEqual({ xIn: 0.03, yIn: 0.07 });
+    expect(t.defaultOffsets).toEqual({ xIn: 0, yIn: 0 });
     expect(t.content).toEqual({
       widthIn: 2.3,
       heightIn: 0.68,
@@ -135,8 +135,8 @@ describe("remembered offsets", () => {
   const t = TEMPLATES.avery5160;
 
   it("fall back to the template defaults when nothing is stored", () => {
-    expect(resolveOffsets(t, null)).toEqual({ xIn: 0.03, yIn: 0.07 });
-    expect(resolveOffsets(t, undefined)).toEqual({ xIn: 0.03, yIn: 0.07 });
+    expect(resolveOffsets(t, null)).toEqual({ xIn: 0, yIn: 0 });
+    expect(resolveOffsets(t, undefined)).toEqual({ xIn: 0, yIn: 0 });
   });
 
   it("use stored offsets when present", () => {
@@ -144,7 +144,7 @@ describe("remembered offsets", () => {
   });
 
   it("ignore stored offsets that are not numbers", () => {
-    expect(resolveOffsets(t, { xIn: NaN, yIn: 0.1 })).toEqual({ xIn: 0.03, yIn: 0.07 });
+    expect(resolveOffsets(t, { xIn: NaN, yIn: 0.1 })).toEqual({ xIn: 0, yIn: 0 });
   });
 
   it("clamp nudges to a safe range and round to a thousandth", () => {

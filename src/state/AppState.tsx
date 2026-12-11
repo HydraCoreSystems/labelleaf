@@ -4,6 +4,7 @@ import { clampOffset, type Offsets, type TemplateId } from "../core/templates";
 import {
   addCuttingRun,
   addEntry,
+  duplicateEntry,
   moveEntry,
   removeEntry,
   updateEntry,
@@ -29,6 +30,7 @@ interface Api {
   move: (id: string, toIndex: number) => void;
   addRun: (input: CuttingRunInput) => void; // throws a plain message on bad input
   replaceAll: (next: PersistedState) => void;
+  duplicate: (id: string) => void;
   clearQueue: () => void;
   setTemplate: (id: TemplateId) => void;
   setUsualGenus: (genus: string) => void;
@@ -82,6 +84,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       state,
       add: (entry) => patch((s) => ({ ...s, queue: addEntry(s.queue, entry) })),
       update: (id, p) => patch((s) => ({ ...s, queue: updateEntry(s.queue, id, p) })),
+      duplicate: (id) => patch((s) => ({ ...s, queue: duplicateEntry(s.queue, id) })),
       remove: (id) => patch((s) => ({ ...s, queue: removeEntry(s.queue, id) })),
       move: (id, toIndex) => patch((s) => ({ ...s, queue: moveEntry(s.queue, id, toIndex) })),
       addRun: (input) => {

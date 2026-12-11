@@ -39,7 +39,7 @@ export default function CuttingsScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["bottom"]}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <LabelPreview line1={parent.line1} line2={parent.line2} />
+        <LabelPreview face={state.settings.templateId} line1={parent.line1} line2={parent.line2} />
         <Note>{COPY.cuttings.help}</Note>
 
         <View style={styles.steppers}>

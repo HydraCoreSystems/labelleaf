@@ -220,20 +220,20 @@ export function slotRect(layout: SheetLayout, slot: number): SlotRect {
   };
 }
 
-// Type sizes, in points. Lifted from the Commerce Center label page, where the
-// tiers were tuned against real sticker widths so long hoya names fit one line.
+// Type sizes, in points. The Commerce Center tiers (7.5 down to 7) left most of a one inch sticker empty.
+// These start larger and the fit step shrinks a long name to the sticker, never below MIN_FONT_PT.
 // The cutoffs by character count live in labels.ts (sizeClassForLine).
 
 /** Line one (genus and species). Bold. */
 export const LINE1_FONT_PT: Record<LineSizeClass, number> = {
-  lg: 7.5,
-  md: 7.5,
-  sm: 7.2,
-  xs: 7,
+  lg: 13,
+  md: 12,
+  sm: 11,
+  xs: 10,
 };
 
 /** Line two (cultivar, form, or descriptor). Italic. */
-export const LINE2_FONT_PT = 6.5;
+export const LINE2_FONT_PT = 9.5;
 
 /** Gap between the two lines, in inches. Lifted from the Commerce Center. */
 export const LINE_GAP_IN = 0.015;

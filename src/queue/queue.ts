@@ -72,6 +72,15 @@ export function updateEntry(queue: QueueEntry[], id: string, patch: Partial<Omit
   });
 }
 
+/** A copy of one plant entry, placed straight after it. A cutting copy becomes a plain plant label, so no mark repeats. */
+export function duplicateEntry(queue: QueueEntry[], id: string, newId: string = newEntryId()): QueueEntry[] {
+  const at = queue.findIndex((e) => e.id === id);
+  if (at < 0) return queue;
+  const { mark: _m, parentId: _p, motherCode: _c, madeOn: _d, ...rest } = queue[at];
+  const copy: QueueEntry = { ...rest, id: newId, kind: "plant" };
+  return [...queue.slice(0, at + 1), copy, ...queue.slice(at + 1)];
+}
+
 export function removeEntry(queue: QueueEntry[], id: string): QueueEntry[] {
   return queue.filter((e) => e.id !== id);
 }

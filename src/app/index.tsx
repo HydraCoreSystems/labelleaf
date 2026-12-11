@@ -3,8 +3,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { KEW, coveredGenera } from "../data";
-import { TEMPLATES, isPrintable, resolveOffsets } from "../core/templates";
+import { TEMPLATES, isPrintable, resolveOffsets, type TemplateId } from "../core/templates";
 import { preflightLabels } from "../pdf/sheet";
+import { Linking, Platform } from "react-native";
+import { ANDROID_PACKAGE } from "../core/links";
 import { dragTarget } from "../queue/reorder";
 import { queueToCsv, toLabelContent, type QueueEntry } from "../queue/queue";
 import { shareCsv } from "../services/output";
@@ -18,12 +20,13 @@ import { theme, type } from "../ui/theme";
 const CARD_GAP = 12;
 
 export default function QueueScreen() {
-  const { state, remove, move, clearQueue } = useApp();
+  const { state, remove, move, clearQueue, duplicate } = useApp();
   const { queue } = state;
   const template = TEMPLATES[state.settings.templateId];
   const stored = state.offsets[template.id];
   const offsets = useMemo(() => resolveOffsets(template, stored), [template, stored]);
   const [tooLong, setTooLong] = useState<Set<number>>(new Set());
+  const [badChars, setBadChars] = useState<Set<number>>(new Set());
   const [message, setMessage] = useState("");
   const [dragging, setDragging] = useState(false);
 
@@ -32,15 +35,23 @@ export default function QueueScreen() {
     let live = true;
     if (!isPrintable(template) || queue.length === 0) {
       setTooLong(new Set());
+      setBadChars(new Set());
       return;
     }
     preflightLabels({ template, offsets, items: queue.map(toLabelContent), startSlot: 1 })
       .then((warnings) => {
         if (!live) return;
         const perSheet = template.labelsPerSheet;
-        setTooLong(new Set(warnings.filter((w) => w.kind === "too_long").map((w) => (w.sheet - 1) * perSheet + (w.slot - 1))));
+        const at = (kind: string) =>
+          new Set(warnings.filter((w) => w.kind === kind).map((w) => (w.sheet - 1) * perSheet + (w.slot - 1)));
+        setTooLong(at("too_long"));
+        setBadChars(at("characters"));
       })
-      .catch(() => live && setTooLong(new Set()));
+      .catch(() => {
+        if (!live) return;
+        setTooLong(new Set());
+        setBadChars(new Set());
+      });
     return () => {
       live = false;
     };
@@ -84,6 +95,7 @@ export default function QueueScreen() {
             <Caption style={styles.count}>{COPY.queue.count(queue.length)}</Caption>
             {!empty && <Button label={COPY.queue.add} onPress={() => router.push("/add")} />}
             {tooLong.size > 0 && <View style={styles.warn}><Note tone="warn">{COPY.queue.tooLongMany(tooLong.size)}</Note></View>}
+            {badChars.size > 0 && <View style={styles.warn}><Note tone="warn">{COPY.queue.charsMany(badChars.size)}</Note></View>}
           </View>
         }
         ListEmptyComponent={
@@ -99,6 +111,9 @@ export default function QueueScreen() {
             index={index}
             count={queue.length}
             tooLong={tooLong.has(index)}
+            badChars={badChars.has(index)}
+            face={template.id}
+            onDuplicate={() => duplicate(item.id)}
             onDragState={setDragging}
             onMove={(to) => move(item.id, to)}
           />
@@ -108,6 +123,12 @@ export default function QueueScreen() {
             <View style={styles.footer}>
               {message ? <Note tone="warn">{message}</Note> : null}
               <Button kind="secondary" label={COPY.queue.export} onPress={exportCsv} />
+              {Platform.OS === "android" ? (
+                <>
+                  <View style={styles.apart} />
+                  <Button kind="plain" label={COPY.queue.feedbackPlay} onPress={() => Linking.openURL(`market://details?id=${ANDROID_PACKAGE}`).catch(() => undefined)} />
+                </>
+              ) : null}
               <View style={styles.apart} />
               <Button kind="danger" label={COPY.queue.clear} onPress={confirmClear} />
             </View>
@@ -126,9 +147,15 @@ function QueueCard({
   index,
   count,
   tooLong,
+  badChars,
+  face,
+  onDuplicate,
   onDragState,
   onMove,
 }: {
+  badChars: boolean;
+  face: TemplateId;
+  onDuplicate: () => void;
   item: QueueEntry;
   index: number;
   count: number;
@@ -158,11 +185,16 @@ function QueueCard({
       <LabelPreview
         line1={item.line1}
         line2={item.line2}
-        mark={item.mark}
+        mark={item.mark ? (item.motherCode ? `${item.motherCode} ${item.mark}` : item.mark) : undefined}
+        face={face}
         right={
           <DragHandle
             translateY={y}
             label={COPY.queue.reorder}
+            onStep={(d) => {
+              const to = index + d;
+              if (to >= 0 && to < count) onMove(to);
+            }}
             onStart={() => {
               setLifted(true);
               onDragState(true);
@@ -179,7 +211,9 @@ function QueueCard({
         footer={
           <View>
             {tooLong && <Note tone="warn">{COPY.queue.tooLongOne}</Note>}
+            {badChars && <Note tone="warn">{COPY.queue.charsOne}</Note>}
             <View style={styles.actions}>
+              <Button small kind="secondary" label={COPY.queue.duplicate} onPress={onDuplicate} />
               <Button small kind="secondary" label={COPY.queue.edit} onPress={() => router.push({ pathname: "/add", params: { id: item.id } })} />
               {item.kind === "plant" && (
                 <Button

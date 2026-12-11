@@ -17,13 +17,13 @@ const OFF = resolveOffsets(T, T.defaultOffsets);
 
 async function pageItems(bytes: Uint8Array) {
   const doc = await getDocument({ data: new Uint8Array(bytes), useSystemFonts: false }).promise;
-  const out: { str: string; x: number; yUp: number; size: number; page: number }[][] = [];
+  const out: { str: string; x: number; yUp: number; size: number; w: number; page: number }[][] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const tc = await (await doc.getPage(n)).getTextContent();
     out.push(
       tc.items
         .filter((i: any) => typeof i.str === "string" && i.str.trim())
-        .map((i: any) => ({ str: i.str, x: i.transform[4], yUp: i.transform[5], size: Math.abs(i.transform[0]), page: n }))
+        .map((i: any) => ({ str: i.str, x: i.transform[4], yUp: i.transform[5], size: Math.abs(i.transform[0]), w: i.width as number, page: n }))
     );
   }
   return out;
@@ -43,8 +43,8 @@ describe("acceptance: a full sheet prints aligned", () => {
     expect(built.sheets).toBe(1);
     const pages = await pageItems(built.bytes);
     expect(pages[0]).toHaveLength(30);
-    // Left edges fall on exactly three columns, ten rows.
-    const xs = new Set(pages[0].map((i) => Math.round(i.x * 100)));
+    // Text centers fall on exactly three columns, ten rows.
+    const xs = new Set(pages[0].map((i) => Math.round(i.x + i.w / 2)));
     const ys = new Set(pages[0].map((i) => Math.round(i.yUp * 100)));
     expect(xs.size).toBe(3);
     expect(ys.size).toBe(10);

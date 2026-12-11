@@ -31,6 +31,10 @@ export const COPY = {
     count: (n: number) => (n === 1 ? "1 label" : `${n} labels`),
     exportFailed: "The spreadsheet could not be shared. Try again.",
     tooLongOne: "Too long for the label. Shorten the name.",
+    charsOne: "A character here cannot be printed and will show as a question mark.",
+    charsMany: (n: number) => `${n} labels have a character that prints as a question mark. Look for the red note.`,
+    duplicate: "Duplicate",
+    feedbackPlay: "Rate or report a problem on Google Play",
     tooLongMany: (n: number) => `${n} labels are too long. Look for the red note.`,
     exportTitle: "LabelLeaf labels",
   },
@@ -88,6 +92,12 @@ export const COPY = {
 
   print: {
     title: "Print",
+    quantity: "Copies of this label",
+    quantityHelp: "Prints this label once for each copy, in a row on the sheet.",
+    fitFirst: (n: number) => `Print the first ${n} labels`,
+    fitHelp: (n: number, have: number) => `This list has ${n} labels and ${have} free labels are left. You can print the first ${have} now.`,
+    tooLongRun: (n: number) => `${n} labels in this run are too long for the label and will run past the edge.`,
+    charsRun: (n: number) => `${n} labels in this run have a character that prints as a question mark.`,
     template: "Label sheet",
     notReady: "Not ready to print yet. This sheet's layout has not been set up. Pick another sheet.",
     start: "Where to start on the sheet",

@@ -92,7 +92,7 @@ export default function AddScreen() {
         {hasText && (
           <View style={styles.previewWrap}>
             <Caption style={styles.previewCaption}>{COPY.add.previewTitle}</Caption>
-            <LabelPreview line1={asTyped.line1} line2={asTyped.line2} maxWidth={270} />
+            <LabelPreview face={state.settings.templateId} line1={asTyped.line1} line2={asTyped.line2} maxWidth={270} />
           </View>
         )}
 

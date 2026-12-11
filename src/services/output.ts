@@ -30,6 +30,14 @@ export async function printPdf(bytes: Uint8Array, perPage: number[] = []): Promi
   return { kind: "done" };
 }
 
+/** Saves a backup as a text file and opens the share sheet. */
+export async function shareBackup(text: string, dialogTitle: string): Promise<void> {
+  const file = new File(Paths.cache, "labelleaf-backup.json");
+  file.create({ overwrite: true });
+  await file.write(text);
+  await Sharing.shareAsync(file.uri, { mimeType: "application/json", UTI: "public.json", dialogTitle });
+}
+
 /** Saves the queue as a CSV file and opens the share sheet. */
 export async function shareCsv(csv: string, dialogTitle: string): Promise<void> {
   const file = new File(Paths.cache, "labelleaf-labels.csv");

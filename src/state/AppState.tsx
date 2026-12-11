@@ -27,6 +27,7 @@ interface Api {
   remove: (id: string) => void;
   move: (id: string, toIndex: number) => void;
   addRun: (input: CuttingRunInput) => void; // throws a plain message on bad input
+  replaceAll: (next: PersistedState) => void;
   clearQueue: () => void;
   setTemplate: (id: TemplateId) => void;
   setUsualGenus: (genus: string) => void;
@@ -87,6 +88,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const next = addCuttingRun(latest.current.queue, input);
         patch((s) => ({ ...s, queue: next }));
       },
+      replaceAll: (next) => setState(next),
       clearQueue: () => patch((s) => ({ ...s, queue: [] })),
       setTemplate: (id) => patch((s) => ({ ...s, settings: { ...s.settings, templateId: id } })),
       setUsualGenus: (genus) => patch((s) => ({ ...s, settings: { ...s.settings, usualGenus: genus } })),

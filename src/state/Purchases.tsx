@@ -1,8 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { addLabels, remaining, type Counter } from "../core/counter";
-import { isEntitled, type Entitlement } from "../core/entitlement";
+import { isEntitled, purchaseState, type BuyOutcome, type Entitlement, type PurchaseState } from "../core/entitlement";
 import { createPrintTracker } from "../core/printJobs";
 import { cachedEntitlement, startIap } from "../services/iap";
 import { keychain } from "../services/keychain";
@@ -25,6 +25,9 @@ interface Api {
   held: number;
   /** True once both copies of the free count are read. */
   countsReady: boolean;
+  /** The last purchase the store refused, other than a cancel. Null when nothing failed. */
+  purchaseError: BuyOutcome | null;
+  clearPurchaseError: () => void;
   setEntitlement: (e: Entitlement) => void;
 }
 
@@ -33,9 +36,22 @@ const Ctx = createContext<Api | null>(null);
 /** The free label count and the paid state. Browsing and queue building never read either one. */
 export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   const [counter, setCounter] = useState<Counter>(() => loadCounterFast(keychain));
-  const [entitlement, setEnt] = useState<Entitlement>(() => cachedEntitlement());
+  const startPurchase = (): PurchaseState => ({ error: null, entitlement: cachedEntitlement() });
+  const [{ error: purchaseError, entitlement }, dispatchPurchase] = useReducer(purchaseState, undefined, startPurchase);
+  const setEntitlement = useCallback((e: Entitlement) => dispatchPurchase({ type: "answer", entitlement: e }), []);
+  const clearPurchaseError = useCallback(() => dispatchPurchase({ type: "attempt" }), []);
 
-  useEffect(() => startIap(setEnt), []);
+  // A failure the store reports through its listener is kept here, so the paywall can say what happened.
+  // A cancel never arrives. Only a new attempt or an active plan clears it: the error path asks the store
+  // again by itself, so a clear answer must not erase the message before the grower has read it.
+  useEffect(
+    () =>
+      startIap(
+        (e) => dispatchPurchase({ type: "answer", entitlement: e }),
+        (outcome: BuyOutcome) => dispatchPurchase({ type: "refused", outcome })
+      ),
+    []
+  );
 
   const [countRead, setCountRead] = useState(false);
 
@@ -83,8 +99,8 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
 
   const unlimited = isEntitled(entitlement, Date.now());
   const api = useMemo<Api>(
-    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, followPrint, held, countsReady: countRead, setEntitlement: setEnt }),
-    [counter, entitlement, unlimited, countLabels, followPrint, held, countRead]
+    () => ({ counter, entitlement, unlimited, left: remaining(counter, unlimited), countLabels, followPrint, held, countsReady: countRead, purchaseError, clearPurchaseError, setEntitlement }),
+    [counter, entitlement, unlimited, countLabels, followPrint, held, countRead, purchaseError, clearPurchaseError, setEntitlement]
   );
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

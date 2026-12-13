@@ -1,4 +1,5 @@
 import { FREE_LABELS } from "../core/counter";
+import type { BuyOutcome } from "../core/entitlement";
 // Every word the grower reads in the app. House rules: plain words, short
 // sentences, US spelling, and no dash or hyphen characters. A test reads this
 // whole file's output and fails if a dash slips in.
@@ -162,7 +163,8 @@ export const COPY = {
     tryAgain: "Try again",
     restore: "Restore purchases",
     restoring: "Checking",
-    planGone: "Google Play did not offer that plan just now. Nothing was charged. Try again in a moment.",
+    planGone: "The store did not offer that plan just now. Nothing was charged. Try again in a moment.",
+    buyFailed: "The purchase did not go through. Your labels and your count are safe. Try again in a moment.",
     planMissing: (names: string[]) => `The ${names.join(" and ")} plan is not available right now, so only part of the offer is shown. Try again later to see all plans.`,
     nothingToRestore: "No active plan was found to restore.",
     terms: [
@@ -244,6 +246,13 @@ export const COPY = {
     nothing: "No suggestions yet.",
   },
 } as const;
+
+/**
+ * The warning the paywall shows for a purchase that did not go through. Both ways a purchase can fail are
+ * said out loud: the store refused it, or the store sent no plan to buy. A cancel says nothing.
+ */
+export const purchaseNotice = (outcome: BuyOutcome | null): string | null =>
+  outcome === "store" ? COPY.paywall.buyFailed : outcome === "noPlan" ? COPY.paywall.planGone : null;
 
 /** "Right 0.03 in" style words, so no minus sign ever shows. */
 export function describeOffset(xIn: number, yIn: number): { sideways: string; vertical: string } {

@@ -11,12 +11,14 @@ import { AppState, Platform } from "react-native";
 import {
   SUBSCRIPTION_SKUS,
   canSell,
+  classifyBuyError,
   entitlementFrom,
   isEntitled,
   needsAcknowledgement,
   orderPlans,
   playBaseOffer,
   type ActiveSub,
+  type BuyOutcome,
   type Entitlement,
   type PlanProduct,
   type PlayOffer,
@@ -62,8 +64,10 @@ async function ask(): Promise<Entitlement> {
 /**
  * Opens the store connection, keeps the entitlement in step with it, and returns a function that closes
  * it. onChange gets each clear answer from the store, and nothing when the store cannot be reached.
+ * onPurchaseError gets a purchase that failed for a reason other than the grower cancelling, so the
+ * screen can say so. A cancel is the grower's own choice and is never reported as a failure.
  */
-export function startIap(onChange: (e: Entitlement) => void): () => void {
+export function startIap(onChange: (e: Entitlement) => void, onPurchaseError?: (outcome: BuyOutcome) => void): () => void {
   if (!iapAvailable()) return () => undefined;
   let live = true;
   const sync = () =>
@@ -78,7 +82,13 @@ export function startIap(onChange: (e: Entitlement) => void): () => void {
       .catch(() => undefined)
       .then(sync);
   });
-  const failed = iapLibrary().purchaseErrorListener(() => undefined);
+  const failed = iapLibrary().purchaseErrorListener((err) => {
+    // The store answered with a failure instead of a purchase. Say so, then ask what is true now.
+    const outcome = classifyBuyError(err);
+    if (outcome === "cancelled") return;
+    onPurchaseError?.(outcome);
+    void sync();
+  });
   const awake = AppState.addEventListener("change", (s) => {
     if (s === "active") sync();
   });

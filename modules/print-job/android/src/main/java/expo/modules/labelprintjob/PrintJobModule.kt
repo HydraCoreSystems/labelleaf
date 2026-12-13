@@ -139,31 +139,38 @@ private class PdfFileAdapter(private val file: File, private val name: String) :
       var fd: ParcelFileDescriptor? = null
       var renderer: PdfRenderer? = null
       var doc: PdfDocument? = null
+      // One answer only. If the framework callback itself throws, the catch below must not answer again.
+      var answered = false
+      fun answer(block: WriteResultCallback.() -> Unit) {
+        if (answered) return
+        answered = true
+        callback.block()
+      }
       try {
         if (cancellationSignal?.isCanceled == true) {
-          callback.onWriteCancelled()
+          answer { onWriteCancelled() }
           return@Thread
         }
         fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         renderer = PdfRenderer(fd)
         val totalPages = renderer.pageCount
         if (totalPages <= 0) {
-          callback.onWriteFailed("PDF has no pages")
+          answer { onWriteFailed("PDF has no pages") }
           return@Thread
         }
         val normalized = normalizeRanges(pages, totalPages)
         if (normalized.isEmpty()) {
-          callback.onWriteFailed("No valid pages requested")
+          answer { onWriteFailed("No valid pages requested") }
           return@Thread
         }
         val allPages = normalized.size == 1 && normalized[0].start == 0 && normalized[0].end == totalPages - 1
         if (allPages) {
           if (cancellationSignal?.isCanceled == true) {
-            callback.onWriteCancelled()
+            answer { onWriteCancelled() }
             return@Thread
           }
           FileOutputStream(destination.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } }
-          callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+          answer { onWriteFinished(arrayOf(PageRange.ALL_PAGES)) }
           return@Thread
         }
 
@@ -173,7 +180,7 @@ private class PdfFileAdapter(private val file: File, private val name: String) :
         for (range in normalized) {
           for (pageIndex in range.start..range.end) {
             if (cancellationSignal?.isCanceled == true) {
-              callback.onWriteCancelled()
+              answer { onWriteCancelled() }
               return@Thread
             }
             val srcPage = renderer.openPage(pageIndex)
@@ -203,13 +210,13 @@ private class PdfFileAdapter(private val file: File, private val name: String) :
           }
         }
         if (cancellationSignal?.isCanceled == true) {
-          callback.onWriteCancelled()
+          answer { onWriteCancelled() }
           return@Thread
         }
         FileOutputStream(destination.fileDescriptor).use { out -> doc.writeTo(out) }
-        callback.onWriteFinished(normalized.toTypedArray())
+        answer { onWriteFinished(normalized.toTypedArray()) }
       } catch (e: Throwable) {
-        callback.onWriteFailed(e.localizedMessage ?: e.message ?: "Could not write PDF")
+        answer { onWriteFailed(e.localizedMessage ?: e.message ?: "Could not write PDF") }
       } finally {
         try { doc?.close() } catch (_: Exception) {}
         try { renderer?.close() } catch (_: Exception) {}

@@ -30,7 +30,6 @@ interface Api {
   remove: (id: string) => void;
   move: (id: string, toIndex: number) => void;
   addRun: (input: CuttingRunInput) => void; // throws a plain message on bad input
-  replaceAll: (next: PersistedState) => void;
   saveProfile: (name: string) => void;
   useProfile: (name: string) => void;
   removeProfile: (name: string) => void;
@@ -104,7 +103,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const next = addCuttingRun(cur.queue, { ...input, motherCode: code, madeOn: isoDay(now) });
         patch((s) => ({ ...s, queue: next, mothers }));
       },
-      replaceAll: (next) => setState(next),
       clearQueue: () => patch((s) => ({ ...s, queue: [] })),
       setTemplate: (id) => patch((s) => ({ ...s, settings: { ...s.settings, templateId: id } })),
       setUsualGenus: (genus) => patch((s) => ({ ...s, settings: { ...s.settings, usualGenus: genus } })),

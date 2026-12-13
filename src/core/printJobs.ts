@@ -61,18 +61,27 @@ export function recordPrint(
   else to.follow(result.jobId, labels, result.perPage);
 }
 
-/** The labels a completed job printed: its pages in range, times its copies. */
+/**
+ * The labels a completed job printed: its pages in range, times its copies.
+ *
+ * A page is counted once, whatever the report says. The print system can name the same page twice, or
+ * send overlapping or unsorted ranges, and each page of the run carries its own labels. Counting a page
+ * twice would charge the grower for a label that was printed once, so the ranges are folded into a set
+ * of pages before the labels are added up.
+ */
 export function labelsPrinted(job: PendingPrint, report: PrintJobReport): number {
   const copies = Number.isFinite(report.copies) && (report.copies as number) >= 1 ? Math.floor(report.copies as number) : 1;
   const per = job.perPage;
   const pages = report.pages;
   if (!per || !pages || pages.length < 2) return job.labels * copies;
-  let sum = 0;
+  const counted = new Set<number>();
   for (let i = 0; i + 1 < pages.length; i += 2) {
-    const from = Math.max(0, pages[i]);
-    const to = Math.min(per.length - 1, pages[i + 1]);
-    for (let p = from; p <= to; p++) sum += per[p];
+    const from = Math.max(0, Math.ceil(pages[i]));
+    const to = Math.min(per.length - 1, Math.floor(pages[i + 1]));
+    for (let p = from; p <= to; p++) counted.add(p);
   }
+  let sum = 0;
+  for (const p of counted) sum += per[p];
   return sum * copies;
 }
 

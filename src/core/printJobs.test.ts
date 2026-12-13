@@ -145,6 +145,38 @@ describe("what a completed job counts", () => {
   it("a page range that matches no page counts nothing", () => {
     expect(labelsPrinted({ id: "a", labels: 9, perPage: [9] }, { state: "completed", copies: 1, pages: [4, 5] })).toBe(0);
   });
+
+  // The print system can name the same page twice, or send ranges that cross. Each page of the run holds
+  // its own labels, so a page is counted once whatever the report says. These cases are the ones the two
+  // audits proved wrong before the fix.
+  it("counts a page the report names twice only once", () => {
+    const job = { id: "a", labels: 42, perPage: [30, 12] };
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [0, 0, 0, 0] })).toBe(30);
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [1, 1, 1, 1] })).toBe(12);
+    expect(labelsPrinted(job, { state: "completed", copies: 2, pages: [0, 0, 0, 0] })).toBe(60);
+  });
+
+  it("counts overlapping and unsorted ranges without counting a page twice", () => {
+    const job = { id: "a", labels: 47, perPage: [30, 12, 5] };
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [0, 1, 1, 2] })).toBe(47);
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [1, 2, 0, 0] })).toBe(47);
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [0, 2, 0, 0] })).toBe(47);
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [0, 1, 1, 1] })).toBe(42);
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [1, 0] })).toBe(0);
+  });
+
+  it("never counts more than the run holds, even when every page is named again", () => {
+    const job = { id: "a", labels: 30, perPage: [30] };
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [0, 0] })).toBe(30);
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [0, 2147483647, 0, 0] })).toBe(30);
+    expect(labelsPrinted(job, { state: "completed", copies: 3, pages: [0, 0, 0, 0] })).toBe(90);
+  });
+
+  it("a duplicate of a page outside the run still counts nothing", () => {
+    const job = { id: "a", labels: 9, perPage: [9] };
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [4, 5, 4, 5] })).toBe(0);
+    expect(labelsPrinted(job, { state: "completed", copies: 1, pages: [-3, -1, -3, -1] })).toBe(0);
+  });
 });
 
 describe("failed jobs and leaks", () => {

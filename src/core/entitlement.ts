@@ -153,6 +153,33 @@ export function classifyBuyError(err: unknown): BuyOutcome {
   return "store";
 }
 
+/**
+ * What the purchase layer holds: the paid state, and the last purchase the store refused.
+ *
+ * The refusal is kept until a new attempt or an active plan clears it. A clear answer from the store never
+ * clears it, and that is the rule this type exists for: the error path asks the store again by itself, and
+ * that answer must not erase a message the grower has not read yet. A cancel never sets anything.
+ */
+export interface PurchaseState {
+  error: BuyOutcome | null;
+  entitlement: Entitlement;
+}
+
+export type PurchaseEvent =
+  | { type: "refused"; outcome: BuyOutcome }
+  | { type: "attempt" }
+  | { type: "answer"; entitlement: Entitlement };
+
+export const NO_PURCHASE: PurchaseState = { error: null, entitlement: NO_ENTITLEMENT };
+
+/** The one rule for the paid state and the purchase message. The provider holds nothing else. */
+export function purchaseState(state: PurchaseState, event: PurchaseEvent): PurchaseState {
+  if (event.type === "refused") return event.outcome === "cancelled" ? state : { ...state, error: event.outcome };
+  if (event.type === "attempt") return { ...state, error: null };
+  // A clear answer moves the entitlement and nothing else, except an active plan, which ends the failure.
+  return { ...state, entitlement: event.entitlement, error: isEntitled(event.entitlement, Date.now()) ? null : state.error };
+}
+
 /** The expected plans the store did not return. */
 export function missingPlans(plans: { id: string }[]): string[] {
   return SUBSCRIPTION_SKUS.filter((sku) => !plans.some((p) => p.id === sku));

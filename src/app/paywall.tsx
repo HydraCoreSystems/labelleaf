@@ -7,7 +7,7 @@ import { PRIVACY_URL, termsUrl } from "../core/links";
 import { buy, iapAvailable, loadPlans, restore } from "../services/iap";
 import { usePurchases } from "../state/Purchases";
 import { Body, Button, Card, CardTitle, Heading, Note } from "../ui/components";
-import { COPY, storeTerms } from "../ui/copy";
+import { COPY, purchaseNotice, storeTerms } from "../ui/copy";
 import { Mark } from "../ui/icons";
 import { fonts, theme, type } from "../ui/theme";
 
@@ -20,7 +20,7 @@ const planLine = (p: PlanProduct) => (p.id === PLAN_ANNUAL ? COPY.paywall.perYea
  * that every feature stays free and only the count is lifted.
  */
 export default function Paywall() {
-  const { unlimited, left, setEntitlement } = usePurchases();
+  const { unlimited, left, purchaseError, clearPurchaseError, setEntitlement } = usePurchases();
   const params = useLocalSearchParams<{ needed?: string }>();
   const needed = params.needed && /^\d+$/.test(params.needed) ? Number(params.needed) : null;
 
@@ -28,6 +28,9 @@ export default function Paywall() {
   const [down, setDown] = useState(false);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
+  // Read from the provider at render time, never through an effect: a failed purchase cannot be missed
+  // because a re-render or a store answer arrived first. A message from this screen's own call comes second.
+  const notice = purchaseNotice(purchaseError) ?? message;
 
   const load = useCallback(() => {
     setDown(false);
@@ -51,6 +54,7 @@ export default function Paywall() {
   const choose = async (sku: string) => {
     setWorking(true);
     setMessage("");
+    clearPurchaseError();
     try {
       await buy(sku);
     } catch (err) {
@@ -66,6 +70,7 @@ export default function Paywall() {
   const doRestore = async () => {
     setWorking(true);
     setMessage("");
+    clearPurchaseError();
     try {
       const e = await restore();
       setEntitlement(e);
@@ -114,7 +119,7 @@ export default function Paywall() {
           </Card>
         ))}
 
-        {message ? <Note tone="warn">{message}</Note> : null}
+        {notice ? <Note tone="warn">{notice}</Note> : null}
         <View style={styles.gap} />
         <Button kind="plain" label={working ? COPY.paywall.restoring : COPY.paywall.restore} disabled={working} onPress={() => void doRestore()} />
         <Button kind="plain" label={COPY.paywall.notNow} onPress={() => router.back()} />

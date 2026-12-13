@@ -1,0 +1,72 @@
+name: LabelLeaf land vc4
+
+# One time landing job. Applies the exact audited patch, bumps Android
+# versionCode 3 to 4 in app.json, commits, then this job file is deleted
+# in the GitHub web interface.
+
+on:
+  push:
+    branches: [labelleaf-vc4]
+    paths: [labelleaf-b31eb15-vc3-fix.patch]
+
+permissions:
+  contents: write
+
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: labelleaf-vc4
+          fetch-depth: 0
+
+      - name: Verify base, apply exact audited patch, bump versionCode
+        run: |
+          set -euo pipefail
+          PATCH=labelleaf-b31eb15-vc3-fix.patch
+          EXPECTED=1ecf9a80c2798f0deace30c1c643163de93460b37a89ccf82a54dd113c72c327
+          ACTUAL="$(sha256sum "$PATCH" | awk '{print $1}')"
+          echo "Patch SHA256 $ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::Patch hash mismatch, nothing applied" >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor b31eb15784a7dd947b5071dd1fac50e77981d0f2 HEAD
+          EXTRA="$(git diff --name-only b31eb15784a7dd947b5071dd1fac50e77981d0f2 HEAD | grep -vx -e '.github/workflows/labelleaf-land-vc4.yml' -e 'labelleaf-b31eb15-vc3-fix.patch' || true)"
+          if [ -n "$EXTRA" ]; then
+            echo "::error::Branch carries changes beyond base, landing job, and patch: $EXTRA" >&2
+            exit 1
+          fi
+          grep -q '"versionCode": 3' app.json
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+          rm -f "$PATCH"
+          sed -i 's/"versionCode": 3/"versionCode": 4/' app.json
+          grep -q '"versionCode": 4' app.json
+          grep -q '"version": "1.1.0"' app.json
+          grep -q '"buildNumber": "2"' app.json
+          git add -A
+          if git diff --cached --name-only | grep -q '^\.github/workflows/'; then
+            echo "::error::Workflow change staged by landing job, refusing" >&2
+            exit 1
+          fi
+          echo "Staged paths:"
+          git diff --cached --name-status
+          COUNT="$(git diff --cached --name-only | wc -l | tr -d ' ')"
+          echo "Staged path count $COUNT"
+          # 21 patch paths, plus app.json, plus the deleted root patch.
+          if [ "$COUNT" != "23" ]; then
+            echo "::error::Expected 23 staged paths, got $COUNT" >&2
+            exit 1
+          fi
+
+      - name: Commit landed source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -m "LabelLeaf vc4: land exact audited vc3 fix (patch 1ecf9a80), versionCode 4"
+          git push origin HEAD:labelleaf-vc4
+          echo "Landed commit $(git rev-parse HEAD)"

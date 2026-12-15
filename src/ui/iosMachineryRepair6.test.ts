@@ -20,6 +20,16 @@ vi.setConfig({ testTimeout: 180_000 });
 
 const ROOT = join(__dirname, "..", "..");
 
+// Repair19: the checker now requires the sentinel symbols every real iPhoneOS SDK exports
+// (_objc_msgSend, _strlen, _swift_once, _OBJC_CLASS_$_NSString) before it resolves any app
+// symbol, and stops as an SDK parser failure without them. Every fixture SDK meant to load
+// carries them in a stub of their own, so each case below still fails or clears for its own
+// reason, never for a missing sentinel. An SDK meant to be empty stays empty.
+const SENTINEL_STUB =
+  "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios ]\ninstall-name: '/usr/lib/libSentinels.dylib'\n" +
+  "exports:\n  - targets: [ arm64-ios ]\n    symbols: [ _objc_msgSend, _strlen, _swift_once ]\n" +
+  "    objc-classes: [ NSString ]\n...\n";
+
 function inTemp<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "labelleaf-repair6-"));
   try {
@@ -94,6 +104,7 @@ function runSymbols(
   const sdk = join(dir, "sdk");
   mkdirSync(sdk, { recursive: true });
   writeFileSync(join(sdk, "libSystem.tbd"), sdkBody);
+  if (sdkBody) writeFileSync(join(sdk, "Sentinels.tbd"), SENTINEL_STUB);
   const report = join(dir, "symbol-check.txt");
   const r = spawnSync("python3", [join(ROOT, "scripts", "check_ipa_symbols.py"), makeIpa(dir, entries), "--sdk", sdk, "--report", report], {
     encoding: "utf8",

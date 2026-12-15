@@ -19,6 +19,16 @@ vi.setConfig({ testTimeout: 180_000 });
 // dispatches, or proves a runner, a real IPA, a real dump, OCR, or a looked at picture.
 
 const ROOT = join(__dirname, "..", "..");
+
+// Repair19: the checker now requires the sentinel symbols every real iPhoneOS SDK exports
+// (_objc_msgSend, _strlen, _swift_once, _OBJC_CLASS_$_NSString) before it resolves any app
+// symbol, and stops as an SDK parser failure without them. Every fixture SDK meant to load
+// carries them in a stub of their own, so each case below still fails or clears for its own
+// reason, never for a missing sentinel. An SDK meant to be empty stays empty.
+const SENTINEL_STUB =
+  "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios ]\ninstall-name: '/usr/lib/libSentinels.dylib'\n" +
+  "exports:\n  - targets: [ arm64-ios ]\n    symbols: [ _objc_msgSend, _strlen, _swift_once ]\n" +
+  "    objc-classes: [ NSString ]\n...\n";
 const read = (...p: string[]) => readFileSync(join(ROOT, ...p), "utf8");
 
 function inTemp<T>(fn: (dir: string) => T): T {
@@ -322,6 +332,7 @@ function runSymbols(
   const sdk = join(dir, "sdk");
   mkdirSync(sdk, { recursive: true });
   writeFileSync(join(sdk, "libSystem.tbd"), sdkBody);
+  if (sdkBody) writeFileSync(join(sdk, "Sentinels.tbd"), SENTINEL_STUB);
   const report = join(dir, "symbol-check.txt");
   const r = spawnSync("python3", [join(ROOT, "scripts", "check_ipa_symbols.py"), makeIpa(dir, entries), "--sdk", sdk, "--report", report], {
     encoding: "utf8",
@@ -388,13 +399,15 @@ describe("the symbol CLI resolves every strong reference it counts", () => {
       const r = runSymbols(dir, GOOD, one("         (undefined) external _main (from Foundation)\n"));
       expect(r.status, r.text).toBe(1);
     });
-    // arm64 is an architecture word in the stub, NSString below sits outside any class list,
+    // arm64 is an architecture word in the stub, NSCommentOnly below sits outside any class list,
     // _x86_only is exported for another architecture, _undef_only is the stub's own undefined.
     const sdk =
       "exports:\n  - archs: [ arm64 ]\n    symbols: [ _system_thing ]\n" +
       "  - archs: [ x86_64 ]\n    symbols: [ _x86_only ]\n" +
-      "undefineds:\n  - archs: [ arm64 ]\n    symbols: [ _undef_only ]\n# NSString\n";
-    for (const sym of ["arm64", "_OBJC_CLASS_$_NSString", "_x86_only", "_undef_only"]) {
+      "undefineds:\n  - archs: [ arm64 ]\n    symbols: [ _undef_only ]\n# NSCommentOnly\n";
+    // Repair19: the bare class name was NSString until NSString became a sentinel every
+    // loading fixture exports; a class name of its own keeps the case what it was.
+    for (const sym of ["arm64", "_OBJC_CLASS_$_NSCommentOnly", "_x86_only", "_undef_only"]) {
       inTemp((dir) => {
         const r = runSymbols(dir, GOOD, one(`         (undefined) external ${sym} (from libSystem)\n`), sdk);
         expect(r.status, `${sym}: ${r.text}`).toBe(1);

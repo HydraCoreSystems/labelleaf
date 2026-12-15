@@ -20,6 +20,15 @@ vi.setConfig({ testTimeout: 180_000 });
 // no runner, real SDK, real IPA, archive, or upload is proved here.
 
 const ROOT = join(__dirname, "..", "..");
+// Repair19: the checker now requires the sentinel symbols every real iPhoneOS SDK exports
+// (_objc_msgSend, _strlen, _swift_once, _OBJC_CLASS_$_NSString) before it resolves any app
+// symbol, and stops as an SDK parser failure without them. Every fixture SDK meant to load
+// carries them in a stub of their own, so each case below still fails or clears for its own
+// reason, never for a missing sentinel. An SDK meant to be empty stays empty.
+const SENTINEL_STUB =
+  "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios ]\ninstall-name: '/usr/lib/libSentinels.dylib'\n" +
+  "exports:\n  - targets: [ arm64-ios ]\n    symbols: [ _objc_msgSend, _strlen, _swift_once ]\n" +
+  "    objc-classes: [ NSString ]\n...\n";
 const workflow = readFileSync(join(ROOT, ".github", "workflows", "ios-build.yml"), "utf8");
 const wlines = workflow.split("\n");
 function step(title: string): string {
@@ -90,6 +99,7 @@ function fixture(dir: string, nmBody?: string) {
     '#!/usr/bin/env bash\ncase "$*" in *"-g -U"*) cat "$NM_DIR/defined" ;; *) cat "$NM_DIR/undefined" ;; esac\n',
     { mode: 0o755 });
   writeFileSync(join(sdk, "libBig.tbd"), stub);
+  writeFileSync(join(sdk, "Sentinels.tbd"), SENTINEL_STUB);
   return { ipa, sdk, nmDir, report: join(dir, "symbol-check.txt"),
     env: { ...process.env, NM_DIR: nmDir, PATH: `${bin}:${process.env.PATH ?? ""}` } };
 }

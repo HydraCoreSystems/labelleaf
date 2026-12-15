@@ -5,8 +5,8 @@ Preparation only. This report covers the exact Apple release source at commit
 bundle and package `com.gatheringmoss.labelleaf`, plus the machinery, test, and readiness record
 changes made on top of it. It records what the source shows, what it cannot prove, and the one gate
 that stays **fail closed** until the desk reads App Store Connect. No build, signature, archive,
-workflow dispatch, upload, or submission was made in the repair17 work that updated this report,
-and nothing here is submission ready.
+workflow dispatch, upload, or submission was made in the repair19 work that last updated this
+report, and nothing here is submission ready.
 
 The first real build run, taken as written and not rechecked here: GitHub run 49463892395 on
 December 14, 2026, branch labelleaf-vc4 at `7b9541c2aec36732274d71c9345630528273994d`, store
@@ -45,6 +45,25 @@ the ungated hash against the IPA present after the gate, so bytes mutated betwee
 save and the hash fail, and upload requires exactly one result line, CLEAR, with no FAIL and no
 UNRESOLVED in the report. Whether the gate now clears a real
 artifact, and what the real SDK stub shapes are, stays unproved until a run does it.
+
+The third real build run, taken from the desk diagnosis as written, with its collected symbol
+report read here: GitHub run 49543634318 on December 15, 2026, branch labelleaf-vc4 at
+`7e8a4dda2a7bcd3c4c7d5d816694ed5f1c156889` (repair18), store build number 1, build number 2,
+upload off. Archive, export, identity, and bundle passed, the ungated IPA was kept for diagnosis
+only, and the symbol gate finished in about a minute with a complete report and failed
+UNRESOLVED (5485). It read 752 SDK text stubs and loaded 9,921 exported symbols, and every
+unresolved entry names a system library, none a shipped binary: libswiftCore 1,907, Foundation
+729, libSystem 584, UIKit 427, libobjc 424, and 35 more, with _objc_msgSend, _strlen,
+_swift_once, and _OBJC_CLASS_$_NSString among them. No iOS build links without those, and this
+one linked, so the stub parser missed most of the real SDK; the app is not implicated. The
+checker printed no census, so which stub shape it missed is not in evidence, and repair19
+guesses none. It adds a stub census to the report before any verdict, a sentinel self test that
+fails a parser miss as an SDK parser failure naming the census instead of as unresolved app
+symbols, and two strict shapes the next census can confirm or rule out: a versioned arm64-ios
+placement carrying only a numeric version, and block sequence lists. File level placement is
+still never inherited, because tapi's own reader does not inherit it. Whether the real Xcode
+27.2 stubs use either shape, another, or a combination stays unproved until a run's census
+shows it.
 
 Desk facts of December 14, 2026, taken as written and not rechecked here: Android build 4 is live on
 Google Play. App Store Connect holds version 1.1.0 as REJECTED with only iOS build 1, so source build 2
@@ -297,7 +316,11 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    so identity can never come from one app and a bundle or symbols from another, and directory
    listing order never picks one. `scripts/check_ipa_symbols.py` fails closed when a tool exits
    non-zero, and it is never vacuous: the executable must be Mach-O, at least one Mach-O binary is
-   required, the SDK must hold text stubs and yield nonempty export lists, every binary must yield
+   required, the SDK must hold text stubs and yield nonempty export lists, the loaded SDK set must
+   hold every sentinel symbol, _objc_msgSend, _strlen, _swift_once, and _OBJC_CLASS_$_NSString, or
+   the check fails as an SDK parser failure before any app symbol is resolved (repair19; a self
+   test of the parser, never an allowlist, and no loaded count floor, because no real export count
+   is in evidence to set one), every binary must yield
    nonempty nm output with at least one parsed defined symbol and one parsed undefined line, the
    whole app must yield at least one strong undefined symbol, and any unrecognized nonblank nm
    line fails the gate instead of reading as no symbols, with a report file written on that
@@ -316,11 +339,18 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    export and reexport lists only (symbols, weak and thread local symbols, Objective C and weak
    Objective C classes, ivars, and exception types, never a stub's own undefined list), never
    every word in a stub, so an architecture word resolves nothing. A block contributes only
-   when its own version 4 targets list holds the exact entry arm64-ios or its own older archs
-   list holds the exact entry arm64, both when it states both: an unplaced block, a bare list
-   before any section, a list in a comment, file level placement a block does not restate, and
-   armv7, arm64e, simulator, and macOS blocks contribute nothing, and no unplaced list defaults
-   to arm64. A JSON stub or one stating tbd-version 5 or later is refused plainly by name,
+   when its own version 4 targets list holds the exact entry arm64-ios, or arm64-ios carrying
+   only a numeric version such as arm64-ios27.2 (repair19), or its own older archs list holds
+   the exact entry arm64, both when it states both: an unplaced block, a bare list before any
+   section, a list in a comment, file level placement a block does not restate, and armv7,
+   arm64e, simulator, Mac Catalyst, and macOS blocks contribute nothing, a versioned simulator or
+   macabi spelling included, and no unplaced list defaults to arm64. File level placement is
+   never inherited because tapi does not inherit it: its version 4 reader requires targets on
+   every export, reexport, and undefined section, skips a section whose targets are empty, and
+   adds a section's symbols for that section's own targets only (llvm/lib/TextAPI/TextStub.cpp,
+   MappingTraits<SymbolSection> and NormalizedTBD_V4::denormalize). That same open source reader
+   reads no versioned target spelling at all; the versioned rule stands by the repair19 brief as
+   one candidate the census can confirm or rule out, strictly arm64 iOS device. A JSON stub or one stating tbd-version 5 or later is refused plainly by name,
    because this parser does not read that shape. Only a directory component ending in .app is
    an app bundle, so a resource file of that name is no second app, and the built folder walk
    lists directories as entries, so an empty nested Other.app folder counts there exactly as
@@ -328,7 +358,111 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    block's own indentation, comments stripped with an unquoted apostrophe opening no quote, and
    every other key is skipped with its whole value, so a quoted or plain scalar, tight spelling
    included, a flow or nested mapping, a block scalar, a nested sequence, a duplicated known key,
-   and a comment after a word like don't each export and place nothing. The standard document
+   and a comment after a word like don't each export and place nothing. Repair19 and repair20
+   read a known key's block sequence indented under it or at the key's own column, the ordinary
+   YAML spelling, by the flow list rules: each item one plain token or one closed quoted scalar,
+   unquoted as a flow entry is; a nested, mapping, empty, spaced, comma, run on, or trailing
+   item makes the whole list contribute nothing; an anchor, tag, or alias item, an unclosed
+   quote, a misaligned or stray line, and a tab refuse the whole stub by name, and the census
+   names the key column form as its own form. The report carries a stub census before any
+   verdict, and before a stub refusal too: stubs and documents read, tbd versions and tags, top
+   level keys, every distinct file level and block placement entry, blocks placed against
+   unplaced with each reason, known and other block keys, list forms, symbols loaded, the
+   lowest and highest per stub yields, and the Foundation, libobjc, libSystem, libswiftCore,
+   and UIKit stubs by yield. Repair20: the placement listings carry no cap and no cut entry,
+   and a census only scan reads placement lists in every section, undefineds and reexported
+   libraries included, mixed and nested lists included, exporting nothing. Repair21, after
+   both repair20 audits: that scan is one quote aware, iterative flow reading, never a text regex
+   over a mapping, so a placement list in a flow mapping nested in a flow list, in either nested
+   in the other, behind repeated dashes or a tab between a dash and its key, or in a wrapped list
+   whose continuation begins at the start of its line with a key shaped entry is read whole, while
+   a quoted scalar spelling a list, escapes included, counts nothing. Nesting past 4096 flow
+   containers or dash items, the one stated census limit, refuses the stub by name, fail closed,
+   with the partial census of the stubs read whole before it, never a recursion error and never
+   a census quietly missing. Repair22, after both repair21 audits, makes that reading truly
+   iterative where container kinds alternate: every census flow path, flow entries, flow
+   placement, mixed entries, implicit and explicit mappings, placement lists, nonplacement
+   values, and a list nested under a value that is not itself a list, goes through one bounded
+   state machine whose open containers stand on one explicit stack, and no census function
+   calls itself, directly or through another, once per nesting level, the block mapping lines
+   under a sequence item included. The limit counting basis, unchanged: 4096 nested flow
+   containers open at once in one flow value, lists and mappings counted together, or repeated
+   dash items nested on a block line or in a block sequence, with the dash items that directly
+   hold a sequence or bare flow value counted in its base. At exactly 4096 an alternating value
+   reads whole; past it, unclosed openers included, the stub refuses by name with the partial
+   census and no recursion error. The scan reads each character once and never re-reads inner
+   text for a level; a mixed entry keeps its own text sliced once and printed whole, so a
+   deeply alternating synthetic value can still make the placement line long in proportion to
+   the mixed spellings it states. A flow key is a whole token read quote aware and accepted
+   only when it is exactly targets or exactly archs in a key position, so a dash or tight colon
+   inside a plain key invents no placement, while an explicit flow key reads with spaces, tabs,
+   or line breaks between its mark, token, colon, and list. A block scalar is recognized after
+   any anchor or tag, both in either order included, and its body counts nothing. Repair23,
+   after both repair22 audits, decides the context first and separates the two flow indicators.
+   A block key is read in block context, a quoted key quote aware, escapes and doubled quotes
+   included, and a plain key to its real mapping indicator, so a comma, bracket, brace, colon,
+   or hash in that key is key text and never hides the block scalar header after it, while a
+   value or item that is itself a flow container stays flow and is never reinterpreted as a
+   block key to go looking for a scalar. In flow context a dash still counts only with the
+   separation YAML requires, while a complex key mark in an explicit key position needs no
+   following separation and may stand tight against the whole key token or quoted key after it;
+   the whole token boundary rule still governs what follows the mark, so a joined key invents
+   nothing, and a question mark inside a quoted or plain token, joined to the token before it,
+   in a comment, or in scalar text is no mark. This is a flow rule only. Repair24, after both
+   repair23 audits, puts that decision in one structural flow context used by every reader of
+   the same flow text, comment stripping, flow openness, balanced bracket reading, flow list
+   entry splitting, and the census state machine with its plain token reader included. A quoted
+   key tight against a complex key mark is therefore quoted for every reader, so a separated
+   hash, bracket, brace, comma, or colon inside it is key text and can neither cut the line as
+   a comment nor make a closed value swallow the real list after it. The context stands across
+   wrapped flow lines, a block scalar body stays scalar text and changes no context, and a
+   question mark in a plain token, joined to the token before it, doubled, standing as a second
+   mark, in quotes, in a comment, or in scalar text opens no quote. Repair25, after both
+   repair24 audits, makes the context lifetime around that one context structural too. Comment
+   stripping decides each block line first, indentation, dash items, explicit indicators, node
+   properties, and a quoted or plain key to its real mapping indicator, and only a node that is
+   itself a flow container or a quoted scalar reaches the flow machine. A plain block scalar key
+   holding an opening or closing bracket or brace, a comma, a tight colon, a tight hash, or a
+   question mark therefore opens no depth, its body is excepted whole under the same indentation
+   rule the later readers use, and an unclosed quote, bracket, hash, or fake list in that body
+   leaks nothing into the real lines after it. An open quoted scalar keeps its quote, backslash
+   escape, and doubled quote state across every wrapped line in block and flow position alike,
+   so a separated hash inside it is text and the real comment after the closing quote still
+   cuts, while an apostrophe in a plain token, a quote inside a plain scalar, and a quote in a
+   comment open nothing. A stretch that closes keeps every line it took, a key shaped
+   continuation included; a malformed stretch still open at the end of the stub is bounded at
+   the first block structure at or shallower than the line that opened it, so the following
+   section is read again in block context and no quote or depth leaks into it or across stubs.
+   Repair26, after both repair25 audits, puts every reader on one shared block and flow
+   classification and one recovery decision: comment stripping, the gate block reader, the
+   census lines, census sequences and items, and scalar bodies. A plain key runs to its real
+   mapping indicator, a tight colon directly before a bracket, brace, or quote in the key
+   included, and only a line stating no real indicator at all reads the tight flow spelling
+   this checker has always read. Plain block text in exports, nested and multiline included,
+   opens no flow depth and no quote. A block scalar header on the line after its key or dash,
+   with chomping and indentation indicators and properties in every order, answers to the
+   node that owns it, so its body at the header column is scalar text. The census reaches a
+   flow node under any valid simple block key, dotted, comma, quoted, digit first, spaced,
+   bracketed, slash, and hash keys included. A malformed stretch gives back the first
+   structure at or shallower than its opening line in every reader, a same column mapping or
+   dash item included, and a close that stands only in a later scalar body keeps nothing.
+   Repair27, after the repair26 audits, decides quote openness from quote state itself in
+   that one shared flow context, never from the previous character. A pending single quote
+   is the only quote state that may already have closed its scalar, because only an adjacent
+   second single quote turns it into doubled text; an opening quote standing last, doubled
+   single quote text, escaped double quote text, a trailing backslash, and ordinary
+   unterminated text are open, so a wrapped quoted scalar ending a line in any of them keeps
+   its continuation in block and flow position alike. A scalar that truly closes at a line
+   end still reads closed, an escaped backslash before its closing quote included, the real
+   comment after a closing quote still cuts, and a malformed unclosed stretch keeps the one
+   shared recovery bound.
+   The census is
+   still not a general YAML parser: a block complex key, an alias standing for a list, and a
+   list hidden in a scalar are not guessed at. A partial census covers exactly the stubs read whole before the stop, the refused stub's own
+   partial counts rolled back; and an SDK with no stubs, or stubs yielding no symbols, fails
+   as the sentinel SDK parser failure naming the census and every missing sentinel. The census
+   holds counts, key names, placement entries, and stub paths only, never a stub body, and
+   every listing apart from placement is bounded. The standard document
    shape reads too: a document header, alone or with its tapi tag, opens a document, a document
    end line of three dots alone closes the current block and section and is never appended to a
    block, so a stub whose exports or reexports stand last keeps its last block, and an umbrella
@@ -575,7 +709,8 @@ Every residual below stays unproved. Even a clear machinery audit proves none of
 3. The symbols of a real artifact, no IPA having survived the December 15, 2026 run to audit,
    including real nm and file shapes,
    reexports, private system symbols, dummy frameworks, dynamic lookups, duplicate binary
-   names, the SDK stub version and shapes on that runner, and real bundle
+   names, the SDK stub version and shapes on that runner (the repair19 census on the next run
+   is the evidence for them), and real bundle
    content. The bundle
    floor is size only and content is not checked. No signing material exists in this work and none was
    used.

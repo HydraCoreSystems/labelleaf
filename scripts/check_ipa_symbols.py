@@ -17,11 +17,18 @@ output included.
 The stated limits. SDK evidence is the export lists of the text stubs (symbols, weak symbols, thread
 local symbols, Objective C classes, ivars and exception types), read as lists, never every word in a
 stub, so an architecture word or a bare class name in prose resolves nothing. A block contributes only when it states
-its own placement and that placement includes this app: an exact arm64-ios entry in a version 4
-targets list, or an exact arm64 entry in an older archs list. A block stating neither, a bare list
-before any section, a list in a comment, and a block for armv7, arm64e, a simulator, or macOS
+its own placement and that placement includes this app: in a version 4 targets list the exact
+entry arm64-ios, or, repair19, arm64-ios carrying only a numeric version such as arm64-ios27.2,
+or an exact arm64 entry in an older archs list. A block stating neither, a bare list before any
+section, a list in a comment, and a block for armv7, arm64e, a simulator, Mac Catalyst, or macOS
 contribute nothing; no unplaced list defaults to arm64, and file level targets are never inherited
-by a block that states none. A JSON stub or a stub stating tbd-version 5 or later is refused
+by a block that states none. That is tapi's own rule, not a guess: its version 4 reader requires
+targets on every export, reexport, and undefined section, skips a section whose targets are empty,
+and adds a section's symbols for that section's own targets only (llvm/lib/TextAPI/TextStub.cpp,
+MappingTraits<SymbolSection> and NormalizedTBD_V4::denormalize). A known key's list reads as a
+flow list or, repair19 and repair20, as a block sequence indented under its key or at the
+key's own column, the ordinary YAML spelling, each under the same placement, duplication,
+comment, quote, and refusal rules. A JSON stub or a stub stating tbd-version 5 or later is refused
 plainly by name instead of yielding no tokens, because this parser does not read that shape and
 the SDK version on a real runner stays a residual. Reexport sections are read under the same
 placement rule for any symbol lists they carry; their library lists add nothing here, because SDK
@@ -32,6 +39,31 @@ means to tolerate missing, a dummy framework with no undefined lines, and real n
 the parser would each stop this gate in the safe direction and need a stated rule change on a real run,
 never a silent loosening. Weak undefined references are parsed evidence only and are not resolved here,
 which is what weak means to the loader.
+
+Repair19, the census and the sentinels. Run 49543634318 read 752 real iPhoneOS 27.2 stubs, loaded
+9,921 exported symbols, and failed UNRESOLVED (5485), every entry a system library symbol,
+_objc_msgSend, _strlen, _swift_once, and _OBJC_CLASS_$_NSString among them, and it printed nothing
+about what it had read, so which stub shape it missed is not in evidence. The report now carries a
+stub census before any verdict: stubs and documents read, tbd versions and document tags, top
+level keys, every distinct placement entry in file level and block targets and archs lists, export
+and reexport blocks placed against unplaced with the reason each unplaced block contributed
+nothing, known and other block keys, list forms, symbols loaded, the lowest and highest per stub
+yields, and the named sentinel stubs. Repair20, after both repair19 audits: the placement
+listings carry no cap and no cut entry, and a census only scan reads placement lists in every
+section, undefineds and reexported libraries included, mixed and nested lists included, without
+exporting anything; the other listings stay bounded. Repair21, after both repair20 audits: that
+scan is one quote aware, iterative flow reading, so a placement list in a flow mapping nested in
+a flow list, in either nested in the other, behind repeated dashes or a tab, or in a wrapped
+list whose continuation begins with a key shaped entry is read, a quoted scalar spelling a list
+counts nothing, and nesting past one stated limit refuses the stub by name with the partial
+census, never a recursion error. Repair22 makes that true for alternating lists and mappings too, with real whole token key boundaries, explicit flow keys, and anchored or tagged block scalars counted as scalars. Repair23 reads a block key in block context, so a comma, bracket, brace, colon, or hash in that key cannot hide its block scalar, and gives the flow complex key mark its own rule, so a tight explicit flow key reads while a dash still needs its separation. Repair24 puts quote recognition for every flow text reader in one structural context, so a quoted key tight against that mark is quoted for comment stripping, flow openness, flow list reading, and the census alike. Repair25 decides block and flow context before any text reaches that context, so a plain block scalar key holding a bracket or brace excepts its body whole, an open quoted scalar keeps its quote across wrapped lines in block and flow position alike, and a malformed stretch that never closes gives its following structure back with no quote or depth leaked into it. It holds counts, key names,
+placement entries, and stub paths only, never a stub body. A stub refusal prints the census of
+the stubs read whole before it, the refused stub's own partial counts rolled back, before the
+refusal. An SDK with no stubs, or stubs yielding no symbols, fails as that same sentinel SDK
+parser failure, naming the census and every missing sentinel. After the SDK loads, every sentinel symbol must be in the loaded set,
+or the check fails as an SDK parser failure naming the census, never as thousands of unresolved
+app symbols and never as a pass. No loaded count floor is used: no real iPhoneOS 27.2 export count
+is in evidence to set one, and the sentinels are the self test.
 
 Usage: check_ipa_symbols.py path/to/App.ipa [--sdk /path/to/iPhoneOS.sdk] [--report out.txt]
 Needs macOS tools: nm, file (both ship with Xcode). Exit code 0 means clear, 1 means unresolved symbols
@@ -49,11 +81,43 @@ yield at least one strong undefined symbol. A nonblank nm line that is neither t
 the binary being read nor a recognized nm -m symbol line fails the gate, so changed tool output or
 a parser miss can never read as no symbols. Duplicate archive names fail too.
 """
-import argparse, math, os, plistlib, re, subprocess, sys, tempfile, time, zipfile
+import argparse, collections, copy, math, os, plistlib, re, subprocess, sys, tempfile, time, zipfile
 
 _STATE = {}
 
 WATCH = '_OBJC_CLASS_$_RCTStatusBarAppearance'
+
+# Repair19, the SDK self test. Every iPhoneOS SDK an iOS app links against exports these: the
+# Objective C runtime (libobjc), the C library (libSystem, libsystem_c), the Swift runtime
+# (libswiftCore), and Foundation. A loaded SDK set missing any one of them is the stub parser not
+# reading that SDK, and the check stops there as an SDK parser failure, before any app symbol is
+# resolved. These names are a self test of the parser, never an allowlist: nothing here resolves
+# an app reference that the loaded SDK lists do not hold.
+SDK_SENTINELS = ('_objc_msgSend', '_strlen', '_swift_once', '_OBJC_CLASS_$_NSString')
+
+# The stubs the census names by yield, by file name, grouped by what they are.
+SENTINEL_STUBS = (
+    ('Foundation', ('Foundation.tbd',)),
+    ('libobjc', ('libobjc.tbd', 'libobjc.A.tbd')),
+    ('libSystem', ('libSystem.tbd', 'libSystem.B.tbd', 'libsystem_c.tbd')),
+    ('libswiftCore', ('libswiftCore.tbd',)),
+    ('UIKit', ('UIKit.tbd',)),
+)
+
+# Repair19: arm64-ios carrying only a numeric version, one to three ASCII number parts. Nothing
+# else rides on it: arm64e, armv7, x86_64, a simulator, Mac Catalyst, and macOS spellings, a
+# versioned simulator or macabi suffix included, fail this exact match.
+_VERSIONED_ARM64_IOS = re.compile(r'arm64-ios[0-9]+(?:\.[0-9]+){0,2}')
+
+
+def _target_places(entry):
+    """True for the exact targets entry arm64-ios, or arm64-ios carrying only a numeric version."""
+    return entry == 'arm64-ios' or _VERSIONED_ARM64_IOS.fullmatch(entry) is not None
+
+
+def _entry_places(key, entry):
+    """One placement entry, read for its own key: targets by the rule above, archs exactly arm64."""
+    return _target_places(entry) if key == 'targets' else entry == 'arm64'
 
 
 # Time bounds, both fail closed. A tool or a whole check that runs out of time is a failure
@@ -210,13 +274,6 @@ _TBD_KEYS = (
 )
 
 
-def _quote_starts(text, i):
-    """A quote opens a YAML quoted scalar only at a token start. An apostrophe inside an
-    unquoted word, as in a note reading don't, opens nothing, so a hash comment later on
-    that line is still a comment and a symbols list in it exports nothing."""
-    return text[i] in "'\"" and (i == 0 or text[i - 1] in " \t[,:{-\n")
-
-
 def _skip_quoted(text, i):
     quote, i = text[i], i + 1
     while i < len(text):
@@ -232,114 +289,359 @@ def _skip_quoted(text, i):
     return len(text)
 
 
-def _skip_bracket(text, i):
-    """Past a balanced flow list, quoted text and all, or the end of the text."""
-    depth = 0
-    while i < len(text):
-        if text[i] in "'\"" and _quote_starts(text, i):
-            i = _skip_quoted(text, i)
-            continue
-        if text[i] == "[":
-            depth += 1
-        elif text[i] == "]":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return len(text)
+class _FlowContext:
+    """The one structural quote context for flow text, repair24, fed once, left to right.
 
+    Every reader that scans flow text uses this context: comment stripping, flow openness,
+    balanced bracket reading, flow list entry splitting, and the census flow state machine,
+    its plain token reader included. The context holds flow depth, whether a boundary stands,
+    whether a complex key mark was already read for the key at that boundary, node properties,
+    and quoted scalar state. A boundary is the start of the text or the place after an opener,
+    a comma, a mapping colon, a dash indicator with its separation, or a complex key mark.
+    An anchor or tag at a boundary, a verbatim tag included, is a node property and leaves
+    the boundary standing. A complex key mark counts only inside a flow container, at a
+    boundary, with no mark already read for that key, and with no second mark tight against
+    it; flow context asks no following separation of it. A quote opens at the token starts
+    it always opened at, and tight against such a mark. A question mark inside a plain token,
+    joined to the token before it, doubled, standing as a second mark, in quotes, in a node
+    property, or where no boundary stands is token text, so it opens no quote. A dash still
+    counts only with the separation YAML requires, and a colon only in a real mapping
+    indicator position; each is decided when the character after it is known, so text fed a
+    line at a time answers as the whole text does. Repair16 measured why the openness reading
+    is incremental: rejoining and rescanning a wrapped list on every line cost its lines
+    times its length. This context holds that state once, a backslash inside a double quoted
+    scalar consuming the next character and a doubled single quote staying inside its scalar,
+    a quote standing last on a line included. Repair27 decides openness from that quote state
+    itself, never from the previous character: the one pending single quote is the only quote
+    state that may already have closed its scalar, because only an adjacent second single
+    quote can turn it into doubled text and a line break is not adjacent, while an opening
+    quote, a doubled single quote, an escaped double quote, a trailing backslash, and every
+    other unterminated quoted scalar are open whatever character stood last. A double quote
+    that closes clears the state at once, an escaped backslash before it included. Nothing is
+    sampled or skipped."""
 
-class _FlowScan:
-    """The flow state of a value, fed once, left to right, and asked at any line end.
+    __slots__ = ("depth", "boundary", "explicit", "prev", "quote", "backslash",
+                 "single_pending", "pending", "property", "property_bang", "verbatim")
 
-    Repair16, and the reason is measured, not guessed. The check before this re-joined a
-    wrapped flow list and re-scanned it from its first character, one Python function call
-    per character, on every continuation line, so a list cost its lines times its length:
-    a synthetic tapi symbols list of 500, 1000, and 2000 symbols handed the scanner
-    1,346,850, 5,371,017, and 21,387,350 characters, four times the work for twice the list,
-    and one real SDK stub list of a few tens of thousands of symbols is billions of character
-    calls. This scanner holds exactly that state incrementally instead: bracket and brace
-    depth outside quotes, a quote opening only at a token start, a backslash inside a double
-    quoted scalar consuming the next character, and a doubled single quote staying inside its
-    scalar, a quote standing last on a line included. The answer at any point is the old
-    whole text answer for the text fed so far, its edge spellings included: an unterminated
-    quoted scalar is open, a trailing backslash inside one is open, and a scalar whose last
-    character is its own quote character reads closed, exactly as the whole text scan read
-    it. Same grammar, same refusals, read once. Nothing is sampled, skipped, or loosened."""
-
-    __slots__ = ("depth", "quote", "prev", "backslash", "single_pending")
-
-    def __init__(self):
-        self.depth, self.quote, self.prev = 0, None, None
+    def __init__(self, depth=0, prev=None):
+        self.depth, self.boundary, self.explicit, self.prev = depth, True, False, prev
+        self.quote, self.pending = None, None
         self.backslash = self.single_pending = False
+        self.property = self.property_bang = self.verbatim = False
 
-    def feed(self, text):
-        depth, quote, prev = self.depth, self.quote, self.prev
-        backslash, single_pending = self.backslash, self.single_pending
-        for c in text:
-            if single_pending:
-                single_pending = False
-                if c == "'":
-                    prev = c  # a doubled single quote, still inside its scalar
-                    continue
-                quote = None  # the pending quote closed it; this character stands outside
-            if quote is not None:
-                if backslash:
-                    backslash = False
-                elif quote == '"' and c == "\\":
-                    backslash = True
-                elif c == quote == "'":
-                    single_pending = True  # closes, unless the next character doubles it
-                elif c == quote:
-                    quote = None
-                prev = c
-                continue
-            if c in "'\"" and (prev is None or prev in " \t[,:{-\n"):
-                quote = c
-            elif c in "[{":
-                depth += 1
-            elif c in "]}":
-                depth -= 1
-            prev = c
-        self.depth, self.quote, self.prev = depth, quote, prev
-        self.backslash, self.single_pending = backslash, single_pending
+    @staticmethod
+    def quote_opens(prev, boundary):
+        """A quote opens a YAML quoted scalar only at a token start: the start of the text,
+        after separation or a flow character, or tight against a complex key mark, which is
+        the one boundary whose last character is a question mark. An apostrophe inside an
+        unquoted word opens nothing."""
+        return prev is None or prev in " \t[,:{-\n" or (boundary and prev == "?")
 
-    def is_open(self):
+    def quote_starts(self):
+        return self.quote_opens(self.prev, self.boundary)
+
+    @staticmethod
+    def colon_is_indicator(prev, following):
+        """Separation or a flow character after a colon, or separation before it. A tight
+        colon between word parts is inside the plain token."""
+        return (following is None or following in " \t\n,[]{}"
+                or (prev is not None and prev in " \t\n"))
+
+    def dash_is_indicator(self, following):
+        return self.boundary and (following is None or following in " \t\n,]}")
+
+    def mark_is_indicator(self, following):
+        return self.depth > 0 and self.boundary and not self.explicit and following != "?"
+
+    def separated(self):
+        self.boundary, self.explicit = True, False
+
+    def opened(self):
+        self.depth += 1
+        self.separated()
+
+    def closed(self):
+        self.depth = max(0, self.depth - 1)  # a closer with nothing open closes nothing
+        self.token()
+
+    def token(self):
+        self.boundary, self.explicit = False, False
+
+    def marked(self):
+        self.boundary, self.explicit = True, True
+
+    def _resolve(self, following):
+        # A colon, dash, or question mark is decided by the character after it, in the
+        # context that stood when it was read, which nothing has changed since.
+        if self.pending is None:
+            return
+        c, prev = self.pending
+        self.pending = None
+        if c == ":":
+            if self.colon_is_indicator(prev, following):
+                self.separated()
+            else:
+                self.boundary = False
+        elif c == "-":
+            if self.dash_is_indicator(following):
+                self.separated()
+            else:
+                self.boundary = False
+        elif self.mark_is_indicator(following):
+            self.marked()
+        else:
+            self.boundary = False
+
+    def feed_char(self, c):
+        """One character. The character itself when it is flow structure outside quotes and
+        node properties, an opener, a closer, or a comma, else None."""
+        if self.single_pending:
+            self.single_pending = False
+            if c == "'":
+                self.prev = c  # a doubled single quote, still inside its scalar
+                return None
+            self.quote = None  # the pending quote closed it; this character stands outside
         if self.quote is not None:
             if self.backslash:
-                return True
-            if self.single_pending or self.prev == self.quote:
-                return self.depth > 0
-            return True
-        return self.depth > 0
+                self.backslash = False
+            elif self.quote == '"' and c == "\\":
+                self.backslash = True
+            elif c == self.quote == "'":
+                self.single_pending = True  # closes, unless the next character doubles it
+            elif c == self.quote:
+                self.quote = None
+            self.prev = c
+            return None
+        self._resolve(c)
+        if self.property:
+            if self.verbatim:
+                if c == ">":
+                    self.verbatim = False
+                self.prev = c
+                return None
+            if self.property_bang and c == "<":
+                self.verbatim, self.property_bang, self.prev = True, False, c
+                return None
+            self.property_bang = False
+            if c not in " \t\n,[]{}":
+                self.prev = c  # anchor or tag text, a quote or question mark in it included
+                return None
+            self.property = False
+        if c in "'\"" and self.quote_starts():
+            self.quote = c
+            self.token()
+        elif c in "[{":
+            self.opened()
+            self.prev = c
+            return c
+        elif c in "]}":
+            self.closed()
+            self.prev = c
+            return c
+        elif c == ",":
+            self.separated()
+            self.prev = c
+            return c
+        elif c in " \t\n":
+            pass
+        elif c in ":-?":
+            self.pending = (c, self.prev)
+        elif self.boundary and c in "&!":
+            self.property, self.property_bang = True, c == "!"
+        else:
+            self.boundary = False
+        self.prev = c
+        return None
+
+    def feed(self, text):
+        for c in text:
+            self.feed_char(c)
+
+    def quote_is_open(self):
+        """The one quote openness decision, repair27, from quote state itself. A pending
+        single quote has closed its scalar unless the very next character doubles it, and
+        every caller asks where a line break, the end of the text, or the hash under test
+        stands next, never an adjacent quote. Every other set quote state is still inside its
+        scalar: an opening quote standing last, doubled single quote text, escaped double quote text, a
+        trailing backslash, and ordinary unterminated text alike. The previous character
+        decides nothing here, because it equals the quote in the closed and the open cases
+        alike."""
+        return self.quote is not None and not self.single_pending
+
+    def is_open(self):
+        return self.quote_is_open() or self.depth > 0
+
+
+def _skip_bracket(text, i):
+    """Past a balanced flow list, quoted text and all, or the end of the text, through the
+    one flow context above."""
+    context, depth = _FlowContext(), 0
+    while i < len(text):
+        structural = context.feed_char(text[i])
+        i += 1
+        if structural == "[":
+            depth += 1
+        elif structural == "]":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
 
 
 def _flow_open(text):
     """True while a flow list or mapping or a quoted scalar is still open outside quotes."""
-    scan = _FlowScan()
+    scan = _FlowContext()
     scan.feed(text)
     return scan.is_open()
 
 
-def _tbd_lists(block):
-    """The known flow lists of one block, from keys at the block's own indentation only.
+def _flow_list_entries(text):
+    """(entries, nested) when the value text is one flow list with nothing after its closing
+    bracket, else None. Entries split on commas outside quotes, a quoted entry unquoted, empty
+    entries dropped; nested is true when an unquoted list or mapping opener stands inside, and
+    such a list contributes nothing. This is the repair18 flow list reading, factored out
+    unchanged so the census can read a file level placement list by the same words."""
+    if not text.startswith("["):
+        return None
+    end = _skip_bracket(text, 0)
+    if end > len(text) or text[end - 1:end] != "]" or text[end:].strip():
+        return None
+    body = text[1:end - 1]
+    entries, cur, nested = [], "", False
+    if "'" not in body and '"' not in body and "!<" not in body:
+        # No quote and no verbatim tag anywhere: the loop below could only split on commas
+        # and note a nested opener, so that is what is done, whole, with no entry read any
+        # differently. An anchor or other tag holds no comma or opener of its own.
+        entries, nested, cur = body.split(","), "[" in body or "{" in body, None
+    else:
+        # The body stands inside its list, so the one flow context starts at that depth,
+        # at a boundary, with the opener before it.
+        context = _FlowContext(1, "[")
+        for c in body:
+            structural = context.feed_char(c)
+            if structural in ("[", "{"):
+                nested = True
+            if structural == ",":
+                entries.append(cur)
+                cur = ""
+            else:
+                cur += c
+    if cur is not None:
+        entries.append(cur)
+    clean = []
+    for e in entries:
+        e = e.strip()
+        if len(e) >= 2 and e[0] == e[-1] and e[0] in "'\"":
+            e = e[1:-1].replace("''", "'") if e[0] == "'" else e[1:-1]
+        if e:
+            clean.append(e)
+    return clean, nested
+
+
+_UNCLOSED = object()
+
+
+def _quoted_item(t):
+    """The unquoted text of t when t is exactly one closed quoted scalar; None when a closed
+    scalar has anything after it; _UNCLOSED when the scalar never closes on its line. The same
+    unquoting as a flow list entry: a doubled single quote is one quote, and a double quoted
+    scalar keeps its text as written."""
+    q, i = t[0], 1
+    while i < len(t):
+        if q == '"' and t[i] == "\\":
+            i += 2
+            continue
+        if q == "'" and t[i:i + 2] == "''":
+            i += 2
+            continue
+        if t[i] == q:
+            if t[i + 1:].strip():
+                return None
+            inner = t[1:i]
+            return inner.replace("''", "'") if q == "'" else inner
+        i += 1
+    return _UNCLOSED
+
+
+def _block_sequence_entries(raw):
+    """(entries, mixed) for a known key whose value is a block sequence, or None to refuse.
+
+    Repair19. The raw lines are every line the key consumed, all deeper than the key column.
+    The first fixes the item column, and every line at that column must be a dash item there; a
+    line between the key and the item column, a tab in any indentation, an anchor, tag, or alias
+    item, and a quoted item that never closes refuse the whole stub, exactly as the same shapes
+    refuse in a flow value. An item is one plain token or one closed quoted scalar, unquoted as a
+    flow entry is, an empty quoted item dropped as an empty flow entry is. Anything else in any
+    item, an empty item, a nested sequence, mapping, or flow list, a token holding a space, comma,
+    or bracket, a mapping key, a scalar running onto deeper lines, or anything after a closed
+    quote, makes the whole list contribute nothing, the block sequence form of a nested flow
+    list. Comments were stripped before this, as for every stub line."""
+    col, items, mixed = None, [], False
+    for line in raw:
+        lead = line[:len(line) - len(line.lstrip(" \t"))]
+        if "\t" in lead:
+            return None
+        if col is None:
+            col = len(lead)
+        stripped = line.strip()
+        if len(lead) == col:
+            m = re.match(r"^-(?:[ \t]+(.*))?$", stripped)
+            if not m:
+                return None
+            items.append((m.group(1) or "").strip())
+        elif len(lead) > col:
+            mixed = True
+        else:
+            return None
+    entries = []
+    for t in items:
+        if t[:1] in ("&", "!", "*"):
+            return None
+        if not t:
+            mixed = True
+        elif t[0] in "'\"":
+            value = _quoted_item(t)
+            if value is _UNCLOSED:
+                return None
+            if value is None:
+                mixed = True
+            elif value:
+                entries.append(value)
+        elif t[0] in "[]{},#|>%@`?:-" or t.endswith(":") or any(c in t for c in " \t,[]{}"):
+            mixed = True
+        else:
+            entries.append(t)
+    return entries, mixed
+
+
+def _tbd_lists(block, info=None):
+    """The known lists of one block, from keys at the block's own indentation only.
 
     This is the tapi shape, read line by line, never a regex over the block text and never a
     general YAML parser. The dash line fixes the key column. A known key there contributes only
     when its value is one flow list, wrapped lines included, with nothing after its closing
-    bracket and no nested unquoted list inside; entries split on commas outside quotes. Every
-    other key is skipped with its whole value: a quoted or plain scalar, tight spelling included,
-    a flow mapping, a block scalar, a nested mapping, and a block sequence each consume their
-    continuation and more indented lines, so a symbols or targets list inside any of them exports
-    and places nothing. A duplicated known key makes the block ambiguous and it contributes
-    nothing, second symbols and second targets alike, the rest of the block still placed line
-    by line first. A block that is not a mapping at its dash, a flow mapping included, refuses. Quoted strings spelling out a list stay string
-    text, and a block sequence list contributes nothing in the safe direction. None, not an
+    bracket and no nested unquoted list inside, entries split on commas outside quotes; or,
+    repair19 and repair20, when its value is a block sequence indented under it or at its own
+    column whose every item is one plain token or one closed quoted scalar (see
+    _block_sequence_entries). Every other key is skipped
+    with its whole value: a quoted or plain scalar, tight spelling included, a flow mapping, a
+    block scalar, and a nested mapping each consume their continuation and more indented lines,
+    so a symbols or targets list inside any of them exports and places nothing. A duplicated
+    known key makes the block ambiguous and it contributes nothing, second symbols and second
+    targets alike, in either list form, the rest of the block still placed line by line first.
+    A block that is not a mapping at its dash, a flow mapping included, refuses. Quoted strings
+    spelling out a list stay string text. Repair20: a block sequence at the key's own column,
+    the ordinary YAML spelling where the dash items stand at the key column, is that key's
+    value under exactly the indented sequence rules, for a known key and for a skipped other
+    key alike; it ends at the next key at that column, and a dash line after a stated value is
+    still a stray line. None, not an
     empty block, is a line this grammar cannot place at all, a stray, quoted key, flow mapping
     block, unclosed flow or quoted value, or content deeper than a closed flow or quoted value
     included: the caller refuses the whole stub by name, so an unrecognized section spelling
     appended to a block can never spoil only that block and let the dash lines after it inherit
-    exports."""
+    exports. When info is given, the census notes go in it: each known key with the form its
+    value took, other key names, placement keys present in any form, and the ambiguous flag.
+    Notes never change what is read."""
     lines = [line for line in block if line.strip()]
     if not lines:
         return []
@@ -355,6 +657,7 @@ def _tbd_lists(block):
             return []
         key_indent = len(lines[0]) - len(lines[0].lstrip(" "))
     lists, seen, i, ambiguous = [], set(), 0, False
+    forms = info.setdefault("forms", []) if info is not None else None
     while i < len(lines):
         line = lines[i]
         indent = len(line) - len(line.lstrip(" "))
@@ -368,107 +671,1355 @@ def _tbd_lists(block):
             return None  # an anchor, tag, or alias is no tapi block value
         i += 1
         parts = [value]
-        block_scalar = bool(re.match(r"^[|>](?:[+-]?\d*|\d*[+-]?)$", value))
-        # The value is fed to the flow scanner once, line by line, never re-joined and
-        # re-scanned per continuation line. The head character is the first character of the
-        # stripped joined value, tracked as lines arrive: the value itself is stripped, every
-        # continuation is stripped and nonblank, and a leading separator newline opens a quote
-        # exactly where the stripped text would, so the scanner and the head answer what the
-        # whole joined text answered.
-        scan = _FlowScan()
-        scan.feed(value)
-        head = value[:1]
-        while i < len(lines):
-            deeper = len(lines[i]) - len(lines[i].lstrip(" ")) > key_indent
-            if not deeper and (block_scalar or not scan.is_open()):
-                break
-            if deeper and not block_scalar and head and head in "[{'\"" and not scan.is_open():
-                # Content under a flow list, mapping, or quoted scalar already closed is no
-                # continuation this grammar can place, a section spelling included.
-                return None
-            stripped = lines[i].strip()
-            parts.append(stripped)
-            scan.feed("\n" + stripped)
-            if not head:
-                head = stripped[:1]
-            i += 1
-        if not block_scalar and scan.is_open():
-            return None  # an unclosed flow or quoted value places nothing after it
+        raw = []
+        # Repair26: the one shared classification decides this value before any text reaches
+        # the flow machine, exactly as in comment stripping and the census. Plain block text,
+        # nested and multiline included, opens no flow depth and no quote here. A block scalar
+        # on the line after its key answers to the key. An open flow or quoted stretch is fed
+        # once, line by line, under the one recovery decision, and a stretch that never closes
+        # in its own text refuses the stub.
+        classified = _classify_block_line(line)
+        block_scalar = classified["value_kind"] == "scalar"
+        key_column = False
+
+        def deeper(text):
+            return len(text) - len(text.lstrip(" ")) > key_indent
+
+        def take_open(context, opened):
+            nonlocal i
+            if not context.is_open():
+                return True
+
+            def feed(text):
+                context.feed("\n" + text.strip())
+                return text.strip()
+
+            i, span, unclosed = _open_stretch(lines, i, context, opened, feed)
+            parts.extend(span)
+            raw.extend(span)
+            return not unclosed
+
+        if block_scalar:
+            while i < len(lines) and deeper(lines[i]):
+                raw.append(lines[i])
+                parts.append(lines[i].strip())
+                i += 1
+        elif classified["value_kind"] in ("flow", "quoted"):
+            context = _FlowContext()
+            context.feed(value)
+            if not take_open(context, key_indent):
+                return None  # an unclosed flow or quoted value places nothing after it
+            if i < len(lines) and deeper(lines[i]):
+                return None  # content under a closed flow or quoted value is no continuation
+        elif classified["value_kind"] == "plain":
+            while i < len(lines) and deeper(lines[i]):
+                raw.append(lines[i])
+                parts.append(lines[i].strip())
+                i += 1
+        else:
+            # Repair20: a block sequence at the key's own column, and repair26, a scalar, flow,
+            # or quoted node on a following line, read in structure before nested block lines.
+            key_column = bool(i < len(lines)
+                              and re.match(r"^ {%d}-(?:\s|$)" % key_indent, lines[i]))
+            following = None if key_column else _following_node(lines, i, key_indent)
+            if following is not None and (following[1]["value_kind"] == "scalar"
+                                          or following[1]["indent"] > key_indent):
+                at, node, props = following
+                if props:
+                    return None  # an anchor or tag is no tapi block value, on any line
+                i = at + 1
+                parts.append(lines[at].strip())
+                raw.append(lines[at])
+                if node["value_kind"] == "scalar":
+                    block_scalar = True
+                    while i < len(lines) and deeper(lines[i]):
+                        raw.append(lines[i])
+                        parts.append(lines[i].strip())
+                        i += 1
+                else:
+                    context = _FlowContext()
+                    context.feed(lines[at].strip())
+                    if not take_open(context, node["indent"]):
+                        return None
+                    if i < len(lines) and deeper(lines[i]):
+                        return None
+            elif key_column or (i < len(lines) and deeper(lines[i])):
+                def included(text):
+                    return deeper(text) or bool(key_column and re.match(
+                        r"^ {%d}-(?:\s|$)" % key_indent, text))
+
+                start = i
+                i, unclosed = _block_span(lines, i, included)
+                if unclosed:
+                    return None
+                raw = lines[start:i]
+                parts.extend(text.strip() for text in raw)
         if key not in _TBD_KEYS:
+            if info is not None:
+                info.setdefault("other_keys", []).append(key)
             continue
         if key in seen:
             ambiguous = True  # still place every later line before contributing nothing
         seen.add(key)
+        if info is not None and key in ("targets", "archs"):
+            info.setdefault("placement_keys", set()).add(key)
         text = "\n".join(parts).strip()
-        if block_scalar or not text.startswith("["):
+        if block_scalar:
+            if forms is not None:
+                forms.append((key, "block scalar, contributed nothing"))
             continue
-        end = _skip_bracket(text, 0)
-        if end > len(text) or text[end - 1:end] != "]" or text[end:].strip():
-            continue
-        body = text[1:end - 1]
-        entries, cur, j, nested = [], "", 0, False
-        if "'" not in body and '"' not in body:
-            # No quote anywhere: the loop below could only split on commas and note a nested
-            # opener, so that is what is done, whole, with no entry read any differently.
-            entries, nested, j = body.split(","), "[" in body or "{" in body, len(body)
-            cur = None
-        while j < len(body):
-            if body[j] in "'\"" and _quote_starts(body, j):
-                stop = _skip_quoted(body, j)
-                cur += body[j:stop]
-                j = stop
+        if not value and raw and re.match(r"^-(?:\s|$)", raw[0].strip()):
+            # Repair19: a block sequence indented under its key, read by the strict item
+            # grammar above. A refusal there refuses the stub; a mixed list contributes nothing.
+            got = _block_sequence_entries(raw)
+            if got is None:
+                return None
+            entries, mixed = got
+            form = "block sequence at the key column" if key_column else "block sequence"
+            if mixed:
+                if forms is not None:
+                    forms.append((key, form + ", nested or mixed, contributed nothing"))
                 continue
-            if body[j] in "[{":
-                nested = True
-            if body[j] == ",":
-                entries.append(cur)
-                cur = ""
-            else:
-                cur += body[j]
-            j += 1
-        if cur is not None:
-            entries.append(cur)
-        clean = []
-        for e in entries:
-            e = e.strip()
-            if len(e) >= 2 and e[0] == e[-1] and e[0] in "'\"":
-                e = e[1:-1].replace("''", "'") if e[0] == "'" else e[1:-1]
-            if e:
-                clean.append(e)
-        if not nested:
-            lists.append((key, clean))
+            lists.append((key, entries))
+            if forms is not None:
+                forms.append((key, form))
+            continue
+        parsed = _flow_list_entries(text)
+        if parsed is None:
+            if forms is not None:
+                forms.append((key, "empty value, contributed nothing" if not text else
+                              "scalar, mapping, or text after a list, contributed nothing"))
+            continue
+        clean, nested = parsed
+        if nested:
+            if forms is not None:
+                forms.append((key, "flow list, nested, contributed nothing"))
+            continue
+        lists.append((key, clean))
+        if forms is not None:
+            forms.append((key, "flow list, wrapped" if len(parts) > 1 else "flow list"))
+    if info is not None:
+        info["ambiguous"] = ambiguous
     return [] if ambiguous else lists
 
 
-def _strip_stub_comments(text):
-    """YAML comments removed, quoted text kept. A comment can neither export a symbol nor hide
-    a section: a symbols list after a hash reads as nothing, and an exports line with a trailing
-    comment still opens its section. A hash inside a quoted scalar, or tight against a word, is
-    not a comment opener in YAML and stays. A quote opens a scalar only at a token start, so an
-    unquoted apostrophe earlier on a line cannot keep the comment after it."""
-    out = []
-    for line in text.splitlines():
-        if "#" not in line:
-            out.append(line.rstrip())  # no hash, so no comment can start on this line
-            continue
-        cut, i = len(line), 0
-        while i < len(line):
-            if line[i] in "'\"" and _quote_starts(line, i):
-                i = _skip_quoted(line, i)
-                continue
-            if line[i] == "#" and (i == 0 or line[i - 1] in " \t"):
-                cut = i
+def _comment_cut(line, pos=0):
+    """The comment start at or after pos in block text, or the line end. A hash counts only
+    separated, at the line start, or standing where a node was owed after separation, so a
+    tight hash inside a plain key or token stays text. Callers hand this only text whose
+    quoted and flow stretches have already been decided in structure, never a line whole."""
+    for i in range(pos, len(line)):
+        if line[i] == "#" and (i == 0 or i == pos or line[i - 1] in " \t"):
+            return i
+    return len(line)
+
+
+def _feed_comment_line(context, line, pos=0):
+    """One line of an already decided flow or quoted stretch, through the one flow context:
+    a separated hash outside a quoted scalar cuts a comment, a hash inside one is text, and
+    the line break itself is fed, so quote, backslash, doubled quote, depth, boundary, and
+    pending indicator state all answer on the next line as they answer on one line."""
+    cut = len(line)
+    for i in range(pos, len(line)):
+        if line[i] == "#" and not context.quote_is_open() and (i == 0 or line[i - 1] in " \t"):
+            cut = i
+            break
+        context.feed_char(line[i])
+    context.feed_char("\n")
+    return line[:cut].rstrip()
+
+
+def _block_properties(line, pos):
+    """Past any anchor or tag node properties at pos, in structure, repair25. A verbatim
+    tag holding a colon or comma, an anchor holding a tight hash or question mark, and both
+    properties in either order are properties, never key, flow, or comment text."""
+    found = _CENSUS_ANCHORS.match(line, pos)
+    if found:
+        return found.end()
+    found = _CENSUS_PROPERTY_AT.match(line, pos)
+    return found.end() if found and line[pos] in "&!" else pos
+
+
+def _block_node(line, pos):
+    """(stripped, context or None, scalar or not) for one block node at pos, repair25.
+
+    The context is decided before any text reaches the flow machine. A flow container and a
+    quoted scalar are the two nodes that carry a flow context, and it starts at the node
+    itself, after its properties. A block scalar header is a header, a trailing comment
+    included. Everything else is a plain or alias scalar: its brackets, braces, commas,
+    colons, question marks, and quote characters are scalar text, an apostrophe in a token
+    and a quote after separation inside the scalar included, and only its separated hash
+    opens a comment."""
+    pos = _block_properties(line, pos)
+    while pos < len(line) and line[pos] in " \t":
+        pos += 1
+    if pos >= len(line) or line[pos] == "#":
+        return line[:_comment_cut(line, pos)].rstrip(), None, False
+    if line[pos] in "[{'\"":
+        context = _FlowContext()
+        return _feed_comment_line(context, line, pos), context, False
+    header = re.match(r"[|>](?:[+-]?\d*|\d*[+-]?)(?=$|[ \t])", line[pos:])
+    if header:
+        rest = pos + header.end()
+        while rest < len(line) and line[rest] in " \t":
+            rest += 1
+        if rest >= len(line) or line[rest] == "#":
+            return line[:_comment_cut(line, pos)].rstrip(), None, True
+    return line[:_comment_cut(line, pos)].rstrip(), None, False
+
+
+def _node_kind(line, pos):
+    """(kind, node position, properties or not) for one block node, repair26. Kind is empty,
+    properties, flow, quoted, scalar, or plain. This is the one node decision every reader
+    shares, so plain text, an alias included, never reaches the flow machine in any reader."""
+    start = pos
+    pos = _block_properties(line, pos)
+    while pos < len(line) and line[pos] in " \t":
+        pos += 1
+    if pos >= len(line) or line[pos] == "#":
+        return ("properties" if pos > start and line[start:pos].strip() else "empty"), pos, pos > start
+    if line[pos] in "[{":
+        return "flow", pos, pos > start
+    if line[pos] in "'\"":
+        return "quoted", pos, pos > start
+    header = re.match(r"[|>](?:[+-]?\d*|\d*[+-]?)(?=$|[ \t])", line[pos:])
+    if header:
+        rest = pos + header.end()
+        while rest < len(line) and line[rest] in " \t":
+            rest += 1
+        if rest >= len(line) or line[rest] == "#":
+            return "scalar", pos, pos > start
+    return "plain", pos, pos > start
+
+
+def _classify_block_line(line):
+    """The one shared block and flow classification of one block line, repair26.
+
+    Comment stripping, the gate readers, and the census all read a line through this answer
+    and through no key pattern or node rule of their own. It decides indentation, document
+    markers, repeated dash items, explicit indicators, node properties, a quoted or plain
+    simple key, its real mapping indicator, and whether the value or item node is empty,
+    properties alone, flow, quoted, a block scalar header, or plain. A plain key runs to
+    its real mapping indicator, the first colon with separation or the line end after it
+    before any separated hash, so a bracket, brace, comma, tight colon, tight hash, or
+    question mark in any combination is key text, a tight colon directly before a bracket,
+    brace, or quote included. Only when a line states no real indicator at all does a tight
+    colon before a flow or quote opener stand as the tight spelling this checker has always
+    read, so that spelling is never taken for the indicator of a longer plain key. A quoted
+    key is read quote aware and its colon may stand tight against its flow or quoted value.
+    The owner column is the column a block scalar body, a following node, and deeper lines
+    answer to: the mapping column for a mapping, the content column after the last dash for
+    a dash mapping, and the last dash column for a dash node. A block complex key is marked
+    explicit and stays unguessed in the census."""
+    indent = len(line) - len(line.lstrip(" \t"))
+    info = {"indent": indent, "structural": False, "dashes": 0, "last_dash": None,
+            "explicit": False, "marker": False, "kind": "empty", "key": None,
+            "key_pos": indent, "colon": None, "value_pos": len(line), "value_kind": "empty",
+            "node_pos": indent, "content_pos": indent, "properties": False,
+            "value_properties": False, "owner": indent, "tight": False}
+    pos = indent
+    if pos >= len(line) or line[pos] == "#":
+        return info
+    if indent == 0 and (line.startswith("%") or re.match(r"\.\.\.(?:[ \t]|$)", line)):
+        info.update(kind="marker", marker=True, structural=True)
+        return info
+    if indent == 0 and re.match(r"---(?:[ \t]|$)", line):
+        info.update(marker=True, structural=True)
+        pos = 3
+        while pos < len(line) and line[pos] in " \t":
+            pos += 1
+        if pos >= len(line) or line[pos] == "#":
+            info["kind"] = "marker"
+            return info
+    while pos < len(line):
+        following = line[pos + 1] if pos + 1 < len(line) else None
+        if line[pos] == "-" and (following is None or following in " \t"):
+            info["dashes"] += 1
+            info["last_dash"] = pos
+        elif line[pos] == "?" and (following is None or following in " \t[{'\""):
+            info["explicit"] = True
+        elif line[pos] == ":" and (following is None or following in " \t[{'\""):
+            pos += 1
+            while pos < len(line) and line[pos] in " \t":
+                pos += 1
+            kind, node, props = _node_kind(line, pos)
+            info.update(kind="explicit value", structural=True, explicit=True, content_pos=pos,
+                        value_pos=pos, value_kind=kind, node_pos=node, value_properties=props,
+                        owner=info["last_dash"] if info["dashes"] else indent)
+            return info
+        else:
+            break
+        info["structural"] = True
+        pos += 1
+        while pos < len(line) and line[pos] in " \t":
+            pos += 1
+        if pos >= len(line) or line[pos] == "#":
+            info.update(content_pos=pos, value_pos=pos, node_pos=pos,
+                        owner=info["last_dash"] if info["dashes"] else indent)
+            return info
+    info["content_pos"] = pos
+    key = _block_properties(line, pos)
+    while key < len(line) and line[key] in " \t":
+        key += 1
+    info["key_pos"] = key
+    info["properties"] = key > pos
+    if key >= len(line) or line[key] == "#":
+        info.update(value_kind="properties" if info["properties"] else "empty",
+                    value_pos=pos, node_pos=key,
+                    owner=info["last_dash"] if info["dashes"] else indent)
+        return info
+    colon, key_text = None, None
+    if line[key] in "'\"":
+        stop = _skip_quoted(line, key)
+        if isinstance(_quoted_item(line[key:stop]), str):
+            at = stop
+            while at < len(line) and line[at] in " \t":
+                at += 1
+            if at < len(line) and line[at] == ":" and (
+                    at + 1 >= len(line) or line[at + 1] in " \t[{'\""):
+                colon, key_text = at, _quoted_item(line[key:stop])
+    elif line[key] not in "[{":
+        tight = None
+        for i in range(key, len(line)):
+            if line[i] == "#" and i > key and line[i - 1] in " \t":
                 break
+            if line[i] != ":":
+                continue
+            if i + 1 >= len(line) or line[i + 1] in " \t":
+                colon = i
+                break
+            if tight is None and line[i + 1] in "[{'\"":
+                tight = i
+        if colon is None and tight is not None:
+            colon, info["tight"] = tight, True
+        if colon is not None:
+            key_text = line[key:colon].strip(" \t")
+    if colon is None:
+        kind, node, props = _node_kind(line, pos)
+        info.update(kind="node", value_pos=pos, value_kind=kind, node_pos=node,
+                    value_properties=props,
+                    owner=info["last_dash"] if info["dashes"] else indent)
+        return info
+    value = colon + 1
+    while value < len(line) and line[value] in " \t":
+        value += 1
+    kind, node, props = _node_kind(line, value)
+    info.update(kind="mapping", structural=True, key=key_text, colon=colon, value_pos=value,
+                value_kind=kind, node_pos=node, value_properties=props,
+                owner=pos if info["dashes"] else indent)
+    return info
+
+
+def _pending_owner(info):
+    """The owner column owed a node on a following line, or None, repair26. A mapping or a
+    dash or an explicit value stating nothing or node properties alone owes its node, and a
+    block scalar header on the following line answers to this owner, never to its own line."""
+    if info["value_kind"] not in ("empty", "properties"):
+        return None
+    if info["kind"] in ("mapping", "explicit value") or info["dashes"]:
+        return info["owner"]
+    return None
+
+
+def _is_property_line(info):
+    return (info["kind"] == "empty" and info["value_kind"] == "properties"
+            and not info["dashes"] and not info["explicit"])
+
+
+def _is_bare_node(info, kinds=("scalar", "flow", "quoted")):
+    return (info["kind"] == "node" and info["value_kind"] in kinds
+            and not info["dashes"] and not info["explicit"] and not info["marker"])
+
+
+def _following_node(lines, i, owner, kinds=("scalar", "flow", "quoted")):
+    """(header index, classification, properties or not) for a node stated on a following
+    line, property lines before it included, or None, repair26. The node stands at or deeper
+    than its owner, a scalar header at the owner column included."""
+    j, props = i, False
+    while j < len(lines):
+        info = _classify_block_line(lines[j])
+        if _is_property_line(info) and info["indent"] >= owner:
+            props, j = True, j + 1
+            continue
+        if _is_bare_node(info, kinds) and info["indent"] >= owner:
+            return j, info, props or info["value_properties"]
+        return None
+    return None
+
+
+def _open_context(line, info):
+    """The flow context a classified flow or quoted node opens, or None. Plain, scalar,
+    empty, and property text opens nothing, in every reader."""
+    if info["value_kind"] not in ("flow", "quoted"):
+        return None
+    context = _FlowContext()
+    context.feed(line[info["node_pos"]:])
+    return context
+
+
+def _open_stretch(lines, i, context, opened, feed):
+    """(next index, fed lines, unclosed or not) for one open flow or quoted stretch, repair26.
+
+    The one recovery decision every reader shares. A document marker or directive bounds the
+    stretch where it stands. The first block structure at or shallower than the opening line,
+    a section, dash item, or mapping included, is remembered while the stretch stands open.
+    A stretch still open at the end, and a stretch whose only close stands after a block
+    scalar header in the structure it crossed, so the closing text is scalar body in that
+    structure, gives the remembered boundary and everything after it back. A stretch that
+    closes in its own text keeps every line it took, a key shaped or shallower continuation
+    included."""
+    span, recovery, tainted, pending = [], None, False, None
+    while context.is_open() and i < len(lines):
+        line = lines[i]
+        if line.strip():
+            info = _classify_block_line(line)
+            if info["marker"] and info["indent"] == 0:
+                if recovery is not None:
+                    return recovery[0], span[:recovery[1]], True
+                return i, span, True
+            if recovery is None and info["structural"] and info["indent"] <= opened:
+                recovery, pending = (i, len(span)), None
+            if recovery is not None:
+                if pending is not None and _is_property_line(info):
+                    pass
+                elif (info["value_kind"] == "scalar" and info["kind"] in ("mapping", "node",
+                        "explicit value")) or (pending is not None and _is_bare_node(info, ("scalar",))):
+                    tainted, pending = True, None
+                else:
+                    pending = _pending_owner(info)
+        span.append(feed(line))
+        i += 1
+    if recovery is not None and (context.is_open() or tainted):
+        return recovery[0], span[:recovery[1]], True
+    return i, span, context.is_open()
+
+
+def _block_span(lines, i, include):
+    """(next index, unclosed or not) over the included block lines from i, repair26. Scalar
+    bodies, same line and following line alike, open flow and quoted stretches under the one
+    recovery decision, and property lines are read in structure, so a nested plain scalar
+    opens no depth and no quote and a wrapped flow node is taken whole."""
+    pending, unclosed = None, False
+    while i < len(lines) and include(lines[i]):
+        line, info = lines[i], _classify_block_line(lines[i])
+        if pending is not None and _is_property_line(info):
             i += 1
-        out.append(line[:cut].rstrip())
+            continue
+        if pending is not None and _is_bare_node(info, ("scalar",)) and info["indent"] >= pending:
+            owner, pending = pending, None
+            i += 1
+            while i < len(lines) and len(lines[i]) - len(lines[i].lstrip(" \t")) > owner:
+                i += 1
+            continue
+        pending = None
+        i += 1
+        if info["value_kind"] == "scalar" and info["kind"] in ("mapping", "node", "explicit value"):
+            while i < len(lines) and len(lines[i]) - len(lines[i].lstrip(" \t")) > info["owner"]:
+                i += 1
+            continue
+        context = _open_context(line, info)
+        if context is not None and context.is_open():
+            def feed(text, context=context):
+                context.feed("\n" + text.strip())
+                return text.strip()
+            i, _, still = _open_stretch(lines, i, context, info["indent"], feed)
+            unclosed = unclosed or (still and not info["tight"])
+            continue
+        pending = _pending_owner(info)
+    return i, unclosed
+
+
+def _block_line(line, scalar_column=True):
+    """(stripped, context or None, scalar column or None, structural) for one block line.
+
+    Repair25, on the one shared classification in repair26. Block context is decided first,
+    in structure, and only a node that is itself a flow container or a quoted scalar ever
+    reaches the flow machine. A plain key runs to its real mapping indicator, a tight colon
+    directly before a bracket, brace, or quote in the key included, and the block scalar
+    after such a key is a block scalar whose body is excepted under the owner column every
+    later reader uses. Structural answers whether the line stands as block structure of its
+    own, which is what bounds a malformed open stretch."""
+    info = _classify_block_line(line)
+    if info["kind"] == "empty" and info["value_kind"] == "empty" and not info["structural"]:
+        return "", None, None, False
+    if info["kind"] == "marker":
+        return line[:_comment_cut(line, info["indent"])].rstrip(), None, None, True
+    if info["value_kind"] in ("flow", "quoted", "scalar"):
+        stripped, context, scalar = _block_node(line, info["value_pos"])
+        column = info["owner"] if scalar and scalar_column else None
+        if column is not None and info["dashes"]:
+            _census_depth(info["dashes"])
+        return stripped, context, column, info["structural"]
+    return (line[:_comment_cut(line, info["value_pos"])].rstrip(), None, None,
+            info["structural"])
+
+
+def _strip_stub_comments(text):
+    """YAML comments removed, quoted text kept, block and flow context decided in structure.
+
+    Repair24 put every flow reader on one flow context, and both its audits then showed the
+    context lifetime around that context was not structural yet: a block line reached the
+    flow machine before block context was decided, so a plain block scalar key holding an
+    opening bracket or brace raised flow depth, its body was never excepted, and an unclosed
+    quote in that body leaked into the real lines after it; and a line starting at flow
+    depth zero got a fresh context, so a quoted scalar wrapped in block position lost its
+    quote at the line break and a separated hash inside it cut the closing quote. Repair25
+    decides each block line first, in _block_line above, and only a node that is itself a
+    flow container or a quoted scalar carries the one flow context. That context then stands
+    across every wrapped line of the stretch it opened, in block and in flow position alike,
+    quote, backslash escape, doubled quote, depth, boundary, and pending indicator state
+    together, however many lines the stretch takes, so a hash inside the quote is text at
+    the start or the middle of a continuation and the real comment after the closing quote
+    still cuts. A block scalar body is scalar text, kept whole under the same indentation
+    rule the later readers use, and changes no context, whatever punctuation its plain or
+    quoted key held and whatever unclosed quote, bracket, hash, or fake list the body holds.
+    An apostrophe in a plain token, a quote inside a plain scalar, and a quote in a comment
+    open nothing, because no plain or comment text reaches the flow machine at all.
+
+    A stretch that closes keeps every line it took, a continuation beginning with a key
+    shaped entry at the start of its line included, exactly as the census keeps it. A
+    malformed stretch still open at the end of the stub is bounded at the first block
+    structure at or shallower than the line that opened it, a following section, document
+    marker, dash item, or mapping included: the lines before that boundary keep the open
+    reading, and the boundary and everything after it are read again in block context, so
+    no quote or depth leaks into a following section, and each stub starts fresh, so none
+    leaks across stubs either. That is the same give back the census makes, decided here
+    before any comment in the following section can be kept as structure. No audit string,
+    fixture name, or spelling exception stands anywhere in it.    Repair26 puts this reader, the gate, and the census on the one shared classification and
+    the one recovery decision above. A block scalar header on the line after its key or dash,
+    properties before it in every order included, answers to the node that owns it, so its
+    body at the header column is scalar text here and in every later reader."""
+    lines, out, i, pending = text.splitlines(), [], 0, None
+
+    def scalar_body(owner):
+        nonlocal i
+        while i < len(lines):
+            if not lines[i].strip():
+                out.append("")
+                i += 1
+                continue
+            if len(lines[i]) - len(lines[i].lstrip(" \t")) > owner:
+                out.append(lines[i].rstrip())
+                i += 1
+                continue
+            break
+
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip() or line.lstrip(" \t").startswith("#"):
+            out.append("")
+            i += 1
+            continue
+        info = _classify_block_line(line)
+        if pending is not None and _is_property_line(info) and info["indent"] >= pending:
+            out.append(_block_line(line)[0])
+            i += 1
+            continue
+        if pending is not None and _is_bare_node(info, ("scalar",)) and info["indent"] >= pending:
+            owner, pending = pending, None
+            out.append(_block_line(line)[0])
+            i += 1
+            scalar_body(owner)
+            continue
+        pending = None
+        stripped, context, scalar, _ = _block_line(line)
+        i += 1
+        if scalar is not None:
+            out.append(stripped)
+            scalar_body(scalar)
+            continue
+        if context is None or not context.is_open():
+            out.append(stripped)
+            pending = _pending_owner(info)
+            continue
+
+        def feed(text, context=context):
+            if not text.strip():
+                context.feed_char("\n")
+                return ""
+            return _feed_comment_line(context, text)
+
+        i, span, _ = _open_stretch(lines, i, context, info["indent"], feed)
+        out.append(stripped)
+        out.extend(span)
     return "\n".join(out)
 
-def sdk_tokens(sdk):
+# Repair20, the placement census scan, read quote aware and bounded in repair21, and made
+# truly iterative in repair22. Census only: it reads a comment stripped stub for the entries
+# in its targets and archs lists, in every section and at every nesting, and it can export
+# nothing and place no block. The gate's own reading above stays the one grammar that decides
+# symbols; this scan exists because the census owes every distinct placement entry seen, and
+# a list the gate contributes nothing from, in undefineds, in reexported libraries, mixed, or
+# nested, is exactly the shape evidence a parser miss needs. A list is a flow list, wrapped
+# lines included, or a block sequence indented under its key or at the key column. A scalar,
+# a quoted scalar spelling a list, a comment, and text inside a block scalar are no list and
+# count nothing. A nested flow list gives its leaf entries; a mixed item, a mapping, a spaced
+# or comma token, gives its own text as one entry, so the spelling seen is the spelling
+# printed. That mixed entry text is the one cost that can grow with nesting: each mixed entry
+# is sliced from the text once and printed whole, so a deeply alternating synthetic value can
+# make the placement line long in proportion to the mixed spellings it states, while the scan
+# itself reads each character once and never re-reads inner text for a level.
+#
+# Repair22, after both repair21 audits. Every census flow path, flow entries, flow placement,
+# mixed entries, implicit and explicit mappings, placement lists, nonplacement values, and a
+# list nested under a value that is not itself a list, goes through the one bounded state
+# machine below. Its open containers stand on one explicit stack, lists and mappings together,
+# and the entries are then walked from the recorded spans on an explicit stack of the same
+# frames; no census function calls itself, directly or through another census function, once
+# per nesting level, and the block mapping lines under a sequence item stand on an explicit
+# work stack for the same reason. The one stated limit is 4096, on the existing counting
+# basis: nested flow containers open at once in one flow value, lists and mappings counted
+# together, or repeated dash items nested on a block line or in a block sequence, with the
+# dash items that directly hold a sequence or bare flow value counted in its base as before.
+# Past that limit the stub refuses by name, fail closed, with the partial census of the stubs
+# read whole before it, never a recursion error and never a census quietly missing. That named
+# depth refusal is the one refusal this scan can make. No recursion limit is raised and no
+# recursion error is caught anywhere here.
+#
+# A flow key is read as a whole token first, quote aware, and accepted only when that whole
+# token is exactly targets or exactly archs in a key position. A dash or a tight colon inside
+# a plain token is part of that token, never a boundary, so a joined or hyphenated key is the
+# other key it is and invents no placement. Repair23 gives the two flow indicators their own
+# rules: a dash counts only with the separation YAML requires, while a complex key mark in a
+# flow explicit key position needs no following separation and may stand tight against the
+# whole key token or quoted key after it, the whole token boundary rule still governing what
+# follows. A colon counts only in a real mapping indicator position. An explicit flow key
+# reads in structure, spaces, tabs, and line breaks between the complex key mark, the whole
+# key token, the mapping colon, and the list included. A block scalar is recognized by its
+# scalar header after any node properties, an anchor, a tag, or both in either order, and its
+# body counts nothing. Repair23 decides that context first: a block key is read in block
+# context, a quoted key quote aware and a plain key to its real mapping indicator, so a comma,
+# bracket, brace, colon, or hash in the key is key text and never hides the scalar header,
+# while a value or item that is itself a flow container stays flow and is never reinterpreted
+# as a block key to go looking for a scalar. Repair24: this scan, comment stripping, flow
+# openness, balanced bracket reading, and flow list entry splitting all decide a quote in
+# the one structural flow context, so a quoted key tight against a complex key mark holds
+# its hash, bracket, brace, comma, and colon as key text for every reader. Keys read here are mapping keys at a line
+# start, repeated dash items, quoted and spaced colon spellings included, and flow keys outside
+# quotes, because a section the gate skips whole may spell them so; a block complex key, an
+# alias standing for a list, or a list hidden in a scalar is not guessed at.
+_CENSUS_DEPTH_LIMIT = 4096
+# One node property: an anchor, or a tag, a verbatim tag and the bare non specific tag included.
+_CENSUS_PROPERTY = r"(?:&[^\s\[\]{},]+|!(?:<[^>\s]*>|[^\s\[\]{},]*))"
+_CENSUS_DASH = re.compile(r"^([ \t]*)-(?:[ \t]+(.*))?$")
+_CENSUS_ANCHORS = re.compile(r"(?:" + _CENSUS_PROPERTY + r"[ \t\n]+)+")
+_CENSUS_PROPERTY_AT = re.compile(_CENSUS_PROPERTY + r"(?=[ \t\n]|$)")
+_CENSUS_BLOCK_SCALAR = re.compile(r"^[|>](?:[+-]?\d*|\d*[+-]?)$")
+
+
+def _census_depth(depth):
+    """The one census refusal, repair21: nesting past the stated limit fails closed by name.
+    The stub in progress rolls back as every refused stub does, so the partial census printed
+    with this refusal covers exactly the stubs read whole before it."""
+    if depth > _CENSUS_DEPTH_LIMIT:
+        raise SystemExit(
+            f"FAIL CLOSED: an SDK stub nests census flow lists, flow mappings, or dash items "
+            f"more than {_CENSUS_DEPTH_LIMIT} levels deep; refusing that stub rather than "
+            "reading it without a bound or leaving its placement out of the census. The "
+            "census counts cover only the stubs read whole before it."
+        )
+
+
+def _census_bare(value):
+    """A value with any anchor or tag before it dropped, an anchor standing alone included."""
+    return re.sub(r"^(?:" + _CENSUS_PROPERTY + r"(?:[ \t\n]+|$))+", "", value)
+
+
+def _census_is_block_scalar(value):
+    """Repair22: a block scalar header after any node properties. An anchor alone, a tag
+    alone, and an anchor and a tag together in either order are properties of the scalar that
+    follows, literal or folded, chomping and indentation indicators included; they never make
+    scalar body into structure, and they do not hide a real list, key, or mapping either,
+    because only the scalar header itself answers here."""
+    return bool(_CENSUS_BLOCK_SCALAR.match(_census_bare(value.strip())))
+
+
+def _census_block_scalar_column(line):
+    """The owner column a same line block scalar body must stand deeper than, or None when the
+    line holds no block scalar, by the one shared classification, repair26. A scalar on a
+    following line is decided from its pending owner in the readers that hold the lines."""
+    info = _classify_block_line(line)
+    if info["dashes"]:
+        _census_depth(info["dashes"])
+    if info["value_kind"] == "scalar" and info["kind"] in ("mapping", "node", "explicit value"):
+        return info["owner"]
+    return None
+
+
+class _CensusFrame:
+    """One flow container as the state machine recorded it: its kind, its span, its items as
+    spans with the containers opened inside each, and whether a targets or archs key, or the
+    caller, stated it as a placement list. The root of a value is a frame of no kind."""
+
+    __slots__ = ("kind", "opened", "end", "items", "cur", "children", "placement")
+
+    def __init__(self, kind, opened, placement=False):
+        self.kind, self.opened, self.end, self.placement = kind, opened, None, placement
+        self.items, self.cur, self.children = [], opened + 1, []
+
+
+def _census_colon_indicator(text, j):
+    """A colon in a real mapping indicator position, by the one flow context rule."""
+    return _FlowContext.colon_is_indicator(text[j - 1] if j > 0 else None,
+                                           text[j + 1] if j + 1 < len(text) else None)
+
+
+def _census_plain(text, j):
+    """(end, colon or None) for the plain scalar starting at j, read whole, repair22.
+
+    The scalar runs to a flow character or to a colon in a real mapping indicator position.
+    A dash joining word parts, a leading dash with no separation after it, a tight colon, and
+    spaces inside the scalar are all part of it, so the whole token before a mapping colon is
+    the key token and nothing inside it is a boundary. A quoted stretch the one flow
+    context opens inside the scalar, where no boundary stands, is skipped whole, so its
+    commas and brackets end nothing, and a question mark in the token opens no quote."""
+    i = j
+    while i < len(text):
+        c = text[i]
+        if c in ",[]{}":
+            break
+        if c == ":" and _census_colon_indicator(text, i):
+            return i, i
+        if c in "'\"" and i > j and _FlowContext.quote_opens(text[i - 1], False):
+            i = _skip_quoted(text, i)
+            continue
+        i += 1
+    return i, None
+
+
+def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=False):
+    """(root frame, end) for one flow value, the one census flow state machine, repair22.
+
+    The text is read once, left to right, outside quotes. Open containers stand on one explicit
+    stack, lists and mappings together, their count checked against the one limit as each
+    opens, so alternating containers cost no call and no re-read per level, closed, unclosed,
+    or mismatched alike: a closer closes the container open, and a container still open at the
+    end ends there. A boundary is the start of the value or the place after an opener, a comma,
+    a mapping colon, a dash indicator with its separation, or a complex key mark, tight or spaced. At a boundary an
+    anchor or tag is a node property, and a whole plain or quoted token exactly targets or
+    archs before a mapping colon states the list after it as a placement list, an explicit
+    complex key and spaces, tabs, or line breaks in every gap included, because the mark, the
+    token, and the colon are read in structure and separation is skipped between them.
+    Repair24: boundary, mark, and quote are decided by the one structural flow context every
+    flow text reader uses, this scan moving it by token as the other readers move it by
+    character. Repair23: the dash and the complex key mark carry their own rules. A dash is an indicator
+    only with the separation YAML requires, unchanged. A complex key mark in an explicit key
+    position, inside a flow container at a boundary with no mark already read for that key,
+    needs no following
+    separation, so it may stand tight against the whole key token, the quoted key, or the node
+    properties after it. What follows the mark is still read whole, so a joined key invents
+    nothing, and a mark inside a quoted or plain token, joined to the token before it, or
+    standing where no boundary stands is token text, never an indicator. Any
+    other token, a joined key included, is the scalar or other key it is. A quoted scalar is
+    skipped whole, escapes and doubled quotes included. A placement key whose value is no flow
+    list states nothing here and the reading carries on inside its value, so a list nested
+    under it is still seen."""
+    root = _CensusFrame("", start - 1)
+    root.cur = start
+    stack, context, pending, j, end = [root], _FlowContext(), placement, start, len(text)
+    while j < len(text):
+        c = text[j]
+        context.prev = text[j - 1] if j > start else None
+        if c in " \t\n":
+            j += 1
+            continue
+        if c in "[{":
+            frame = _CensusFrame(c, j, pending and c == "[")
+            stack[-1].children.append(frame)
+            stack.append(frame)
+            _census_depth(base_depth + len(stack) - 1)
+            context.opened()
+            pending, j = False, j + 1
+            continue
+        if c in "]}":
+            if len(stack) > 1:
+                frame = stack.pop()
+                frame.items.append((frame.cur, j, frame.children))
+                frame.children, frame.end = [], j + 1
+                context.closed()
+            else:
+                context.token()
+            pending, j = False, j + 1
+            if stop_at_root and len(stack) == 1:
+                end = j
+                break
+            continue
+        if c == ",":
+            frame = stack[-1]
+            frame.items.append((frame.cur, j, frame.children))
+            frame.cur, frame.children = j + 1, []
+            context.separated()
+            pending, j = False, j + 1
+            continue
+        if c == ":" and _census_colon_indicator(text, j):
+            # A mapping colon no key token claimed, a container key's colon included.
+            context.separated()
+            pending, j = False, j + 1
+            continue
+        if c == "-" and context.dash_is_indicator(text[j + 1] if j + 1 < len(text) else None):
+            # A sequence indicator, with the separation YAML requires. A dash tight against
+            # a word is part of that word's plain token below, exactly as before.
+            context.separated()
+            pending, j = False, j + 1
+            continue
+        if c == "?" and context.mark_is_indicator(text[j + 1] if j + 1 < len(text) else None):
+            # A complex key mark in a flow explicit key position, repair23, decided in the
+            # one flow context in repair24. Flow context asks no following separation of it,
+            # so a tight key token, quoted key, or node property after it still reads in
+            # structure, and the boundary stands for that key. One mark serves one key: a
+            # second mark, tight or spaced, is token text.
+            context.marked()
+            pending, j = False, j + 1
+            continue
+        if context.boundary and c in "&!":
+            prop = _CENSUS_PROPERTY_AT.match(text, j)
+            if prop:
+                j = prop.end()  # a node property; the boundary and any placement stand
+                continue
+        if c in "'\"" and context.quote_starts():
+            stop = _skip_quoted(text, j)
+            k = stop
+            while k < len(text) and text[k] in " \t\n":
+                k += 1
+            if k < len(text) and text[k] == ":" and _census_colon_indicator(text, k):
+                pending = context.boundary and _quoted_item(text[j:stop]) in ("targets", "archs")
+                context.separated()
+                j = k + 1
+            else:
+                context.token()
+                pending, j = False, stop
+            continue
+        stop, colon = _census_plain(text, j)
+        if colon is not None:
+            # The whole token first: only exactly targets or exactly archs, in a key
+            # position, is a placement key. A substring match is never a key.
+            pending = context.boundary and text[j:stop].strip() in ("targets", "archs")
+            context.separated()
+            j = colon + 1
+        else:
+            context.token()
+            pending, j = False, max(stop, j + 1)
+    while stack:
+        frame = stack.pop()
+        if frame.end is None:
+            frame.items.append((frame.cur, end, frame.children))
+            frame.children, frame.end = [], end
+    return root, end
+
+
+def _census_flow_walk(text, frame, placement):
+    """Placement entries from one recorded frame, on an explicit stack, repair22.
+
+    Searching a nonplacement frame visits the containers inside it, a placement list among
+    them read as one. A placement list gives its items: a nested list standing alone as an
+    item, an anchor or tag before it included, gives its leaves; a quoted entry is unquoted
+    as the gate unquotes it; any other mixed entry keeps its own text as one entry and also
+    gives any placement list stated inside it, from the spans the scan already recorded, so
+    no inner text is ever read again."""
+    entries, stack = [], [("placement" if placement else "search", frame)]
+    while stack:
+        what, node = stack.pop()
+        if what == "search":
+            tasks = [("placement" if child.placement else "search", child)
+                     for _, _, children in node.items for child in children]
+            stack.extend(reversed(tasks))
+            continue
+        if what == "placement":
+            stack.extend(("item", item) for item in reversed(node.items))
+            continue
+        s, e, children = node
+        while s < e and text[s] in " \t\n":
+            s += 1
+        while e > s and text[e - 1] in " \t\n":
+            e -= 1
+        anchored = _CENSUS_ANCHORS.match(text, s, e)
+        if anchored and anchored.end() < e:
+            s = anchored.end()
+        if s >= e:
+            continue
+        if len(children) == 1 and children[0].kind == "[" \
+                and children[0].opened == s and children[0].end == e:
+            stack.append(("placement", children[0]))
+            continue
+        t = text[s:e]
+        if t[0] in "'\"":
+            value = _quoted_item(t)
+            if isinstance(value, str):
+                entries.append(value or t)
+                continue
+        entries.append(t)
+        tasks = [("placement" if child.placement else "search", child) for child in children]
+        stack.extend(reversed(tasks))
+    return [e for e in entries if e]
+
+
+def _census_flow_entries_at(text, start, base_depth=0):
+    """(entries, end) for one placement flow list, nested lists flattened to their leaves,
+    through the one state machine above."""
+    root, end = _census_flow_scan(text, start, base_depth, placement=True, stop_at_root=True)
+    children = [child for _, _, found in root.items for child in found]
+    return (_census_flow_walk(text, children[0], True) if children else []), end
+
+
+def _census_flow_entries(text):
+    return _census_flow_entries_at(text, 0)[0] if text.startswith("[") else []
+
+
+def _census_flow_placement(text, base_depth=0):
+    """Every targets and archs flow list entry in one flow value, census only, through the
+    one state machine above. The scan can export nothing and place no block."""
+    root, _ = _census_flow_scan(text, 0, base_depth)
+    return _census_flow_walk(text, root, False)
+
+
+def _census_item_entries(item, depth=1):
+    t = item.strip()
+    while True:
+        nested = re.match(r"^-(?:[ \t]+(.*))?\Z", t, re.S)
+        if not nested:
+            break
+        depth += 1
+        _census_depth(depth)
+        t = (nested.group(1) or "").strip()
+    if not t:
+        return []
+    # Repair26: the shared classification decides the item, on its first line, so plain item
+    # text and a plain key holding placement words reach no flow reader. Only a flow node, or
+    # the flow value of a mapping item, is read for placement stated inside it, beside the
+    # mixed item text the census has always printed.
+    info = _classify_block_line(t.splitlines()[0])
+    bare = _census_bare(t)
+    if info["kind"] == "node" and info["value_kind"] == "flow" and bare.startswith("["):
+        got, end = _census_flow_entries_at(bare, 0, depth)
+        return got + _census_flow_placement(bare[end:], depth)
+    if info["kind"] == "node" and info["value_kind"] == "quoted":
+        value = _quoted_item(bare)
+        if isinstance(value, str):
+            return [value or t]
+        return [t]
+    if info["kind"] == "mapping" and info["value_kind"] == "flow":
+        value = t[info["node_pos"]:]
+        if info["key"] in ("targets", "archs") and value.startswith("["):
+            got, end = _census_flow_entries_at(value, 0, depth)
+            return [t] + got + _census_flow_placement(value[end:], depth)
+        return [t] + _census_flow_placement(value, depth)
+    if info["kind"] == "node" and info["value_kind"] == "flow":
+        return [t] + _census_flow_placement(bare, depth)
+    return [t]
+
+
+def _census_sequence_entries(raw):
+    """(entries, rest) for a placement block sequence, nested dash items included. A deeper
+    non dash line joins the item before it only while that item's flow or quoted value is
+    still open, so a wrapped nested list reads whole. The other non dash lines are the block
+    mapping lines under an item, handed back for the caller's explicit work stack, repair22,
+    never a call per nesting level. Repair26: every line is read by the one shared
+    classification and the one recovery decision, so plain item text opens nothing, and a
+    block scalar body is excepted from both, same line or following line, anchored or tagged
+    or plain, in an item or under a mapping key, a dash shaped or key shaped body line
+    included, and the real entry after it still reads."""
+    items, rest, i, pending = [], [], 0, None
+    while i < len(raw):
+        line, info = raw[i], _classify_block_line(raw[i])
+        if pending is not None and _is_property_line(info):
+            i += 1
+            continue
+        if pending is not None and _is_bare_node(info, ("scalar",)) and info["indent"] >= pending:
+            owner, pending = pending, None
+            if items and not items[-1]:
+                items[-1] = line.strip()
+            i += 1
+            while i < len(raw) and len(raw[i]) - len(raw[i].lstrip(" \t")) > owner:
+                i += 1
+            continue
+        pending = None
+        dash = _CENSUS_DASH.match(line)
+        i += 1
+        if dash:
+            items.append((dash.group(2) or "").strip())
+            sink = items
+        else:
+            rest.append(line)
+            sink = rest
+        if info["value_kind"] == "scalar" and info["kind"] in ("mapping", "node",
+                                                                "explicit value"):
+            while i < len(raw) and len(raw[i]) - len(raw[i].lstrip(" \t")) > info["owner"]:
+                i += 1
+            continue
+        context = _open_context(line, info)
+        if context is not None and context.is_open():
+            def feed(text, context=context):
+                context.feed("\n" + text.strip())
+                return text.strip()
+
+            start = i
+            i, span, _ = _open_stretch(raw, i, context, info["indent"], feed)
+            if sink is items:
+                items[-1] += "".join("\n" + part for part in span)
+            else:
+                rest.extend(raw[start:i])
+            continue
+        pending = _pending_owner(info)
+    entries = []
+    for item in items:
+        entries.extend(_census_item_entries(item))
+    return entries, rest
+
+
+def _placement_entries(text):
+    """(file level, block) placement entries of one comment stripped stub, census only.
+
+    File level is a targets or archs key at the start of its line with no dash; every other
+    placement list, any section, any nesting, a flow list or mapping included, is a block
+    entry. Repair26: every line is read by the one shared block and flow classification and
+    the one recovery decision comment stripping and the gate use, so a flow node under any
+    valid simple block key is reached, dotted, comma, quoted, digit first, spaced, bracketed,
+    slash, and hash keys included, plain text opens nothing, a block scalar same line or on
+    the line after its key or dash excepts its body under its owner, and a malformed stretch
+    gives back the first structure at or shallower than its opening line in this reader too,
+    a same column mapping or dash item included. A flow or quoted value consumes its wrapped
+    lines while it is open, a continuation beginning with a key shaped entry included. A plain
+    or quoted scalar consumes its deeper lines, so list text inside either counts nothing. An
+    empty value holding no placement sequence or following node is left line by line, so the
+    blocks under a section key are seen. Repair22: the block mapping lines under a sequence
+    item are a frame on one explicit work stack, their entries going to the sequence's own
+    sink as before, so alternating block sequences and mappings cost no call per level. A
+    block complex key stays unguessed: its scalar body is excepted and its open stretch is
+    taken whole, and nothing in it is counted."""
+    file_entries, block_entries = [], []
+    work = [[[line for line in text.splitlines() if line.strip()], 0, None]]
+
+    def indent_of(line):
+        return len(line) - len(line.lstrip(" \t"))
+
+    def consume_open(frame, value, opened, keep=True):
+        context, parts = _FlowContext(), [value] if keep else []
+        context.feed(value)
+        if context.is_open():
+            def feed(text):
+                context.feed("\n" + text.strip())
+                return text.strip()
+
+            frame[1], span, _ = _open_stretch(frame[0], frame[1], context, opened, feed)
+            if keep:
+                parts.extend(span)
+        return "\n".join(parts)
+
+    def skip_deeper(frame, col):
+        while frame[1] < len(frame[0]) and indent_of(frame[0][frame[1]]) > col:
+            frame[1] += 1
+
+    def read_flow(frame, value, key, sink, opened, depth=0):
+        bare = _census_bare(consume_open(frame, value, opened))
+        other = frame[2] if frame[2] is not None else block_entries
+        if key in ("targets", "archs") and bare.startswith("["):
+            got, end = _census_flow_entries_at(bare, 0, depth)
+            sink.extend(got)
+            other.extend(_census_flow_placement(bare[end:], depth))
+        else:
+            other.extend(_census_flow_placement(bare, depth))
+
+    while work:
+        frame = work[-1]
+        lines = frame[0]
+        if frame[1] >= len(lines):
+            work.pop()
+            continue
+        line = lines[frame[1]]
+        info = _classify_block_line(line)
+        if info["marker"] and info["kind"] == "marker":
+            frame[1] += 1
+            continue
+        frame[1] += 1
+        if info["dashes"]:
+            _census_depth(info["dashes"])
+        if info["value_kind"] == "scalar" and info["kind"] in ("mapping", "node",
+                                                                "explicit value"):
+            skip_deeper(frame, info["owner"])
+            continue
+        if info["explicit"] or info["kind"] == "explicit value":
+            if info["value_kind"] in ("flow", "quoted"):
+                consume_open(frame, line[info["node_pos"]:].strip(), info["indent"], keep=False)
+            continue
+        if info["kind"] != "mapping":
+            if info["value_kind"] in ("empty", "properties") and info["dashes"]:
+                following = _following_node(lines, frame[1], info["owner"])
+                if following is not None:
+                    at, node, _ = following
+                    frame[1] = at + 1
+                    if node["value_kind"] == "scalar":
+                        skip_deeper(frame, info["owner"])
+                    elif node["value_kind"] == "flow":
+                        sink = frame[2] if frame[2] is not None else block_entries
+                        sink.extend(_census_flow_placement(_census_bare(consume_open(
+                            frame, lines[at].strip(), node["indent"])), info["dashes"]))
+                    else:
+                        consume_open(frame, lines[at].strip(), node["indent"], keep=False)
+                continue
+            if info["value_kind"] == "flow":
+                sink = frame[2] if frame[2] is not None else block_entries
+                sink.extend(_census_flow_placement(_census_bare(consume_open(
+                    frame, line[info["content_pos"]:].strip(), info["indent"])), info["dashes"]))
+            elif info["value_kind"] == "quoted":
+                consume_open(frame, line[info["content_pos"]:].strip(), info["indent"],
+                             keep=False)
+            continue
+        key, col = info["key"], info["owner"]
+        sink = frame[2] if frame[2] is not None else (
+            file_entries if not info["indent"] and not info["dashes"] else block_entries)
+        value = line[info["value_pos"]:].strip()
+        if info["value_kind"] == "flow":
+            read_flow(frame, value, key, sink, info["indent"])
+            continue
+        if info["value_kind"] in ("quoted", "plain"):
+            if info["value_kind"] == "quoted":
+                consume_open(frame, value, info["indent"], keep=False)
+            skip_deeper(frame, col)
+            continue
+        following = _following_node(lines, frame[1], col)
+        if following is not None:
+            at, node, _ = following
+            frame[1] = at + 1
+            if node["value_kind"] == "scalar":
+                skip_deeper(frame, col)
+            elif node["value_kind"] == "flow":
+                read_flow(frame, lines[at].strip(), key, sink, node["indent"])
+            else:
+                consume_open(frame, lines[at].strip(), node["indent"], keep=False)
+                skip_deeper(frame, col)
+            continue
+        if key not in ("targets", "archs") or frame[1] >= len(lines):
+            continue
+        dash = _CENSUS_DASH.match(lines[frame[1]])
+        if not dash or len(dash.group(1)) < col:
+            continue
+        seq_col = len(dash.group(1))
+
+        def ordinary(text, seq_col=seq_col):
+            return indent_of(text) > seq_col or (
+                indent_of(text) == seq_col and bool(_CENSUS_DASH.match(text)))
+
+        start = frame[1]
+        frame[1], _ = _block_span(lines, frame[1], ordinary)
+        got, rest = _census_sequence_entries(lines[start:frame[1]])
+        sink.extend(got)
+        if rest:
+            work.append([rest, 0, sink])
+    return file_entries, block_entries
+
+def _census_name(text, limit=120):
+    """A key, entry, tag, or stub path as the census prints it: as written when it is plain
+    text, else quoted and cut, so no stub content can shape a report line."""
+    text = str(text)
+    if (limit is None or len(text) <= limit) and re.fullmatch(r"[A-Za-z0-9_.$@+<>/!-]+", text):
+        return text
+    return repr(text if limit is None else text[:limit])
+
+
+class _StubCensus:
+    """Repair19. What the SDK stub read saw, counted, for the report before any verdict.
+
+    Counts, key names, placement entries, and stub paths only: never a symbol list, never a stub
+    body. Repair20: the placement listings are whole, every distinct entry with its count, no
+    cap and no cut entry, because that listing is the diagnostic payload; every other listing
+    stays bounded at LIMIT. A stub in progress is pending: its counts commit only when it is
+    read whole, and a refusal rolls them back, so a partial census covers exactly the stubs
+    read whole before the stop. Filling it never changes what is read or placed, and refuses
+    only census nesting past the stated limit, by name, repair21."""
+
+    LIMIT = 40
+    YIELDS = 5
+    # The census's own placeholder words where a stub stated nothing. No stub value can spell
+    # one: a tag starts with !, and a version is digits.
+    OWN_WORDS = frozenset(("none stated", "no tag", "no document header"))
+
+    def __init__(self, sdk):
+        self.sdk = sdk
+        self.current = None
+        self.stubs = 0
+        self.documents = 0
+        self.loaded = 0
+        self.versions = collections.Counter()
+        self.tags = collections.Counter()
+        self.top_keys = collections.Counter()
+        self.file_place = collections.Counter()
+        self.block_place = collections.Counter()
+        self.sections = {}
+        self.unplaced = collections.Counter()
+        self.unplaced_file_placed = 0
+        self.known_keys = collections.Counter()
+        self.other_keys = collections.Counter()
+        self.forms = collections.Counter()
+        self.yields = []
+        self.sentinel_stubs = []
+        self._pending = None
+
+    _COUNTED = ("stubs", "documents", "loaded", "versions", "tags", "top_keys", "file_place",
+                "block_place", "sections", "unplaced", "unplaced_file_placed", "known_keys",
+                "other_keys", "forms", "yields", "sentinel_stubs")
+
+    def _rel(self, path):
+        try:
+            return os.path.relpath(path, self.sdk)
+        except ValueError:
+            return path
+
+    def begin(self, path):
+        self.current = path
+        self._pending = {name: copy.deepcopy(getattr(self, name)) for name in self._COUNTED}
+
+    def discard_current(self):
+        """Repair20: a refused or stopped stub counts for nothing. Its name stays, for the
+        partial census line; every count returns to the stubs read whole before it."""
+        if self._pending is not None:
+            for name, value in self._pending.items():
+                setattr(self, name, value)
+            self._pending = None
+
+    def placement(self, text):
+        file_entries, block_entries = _placement_entries(text)
+        self.file_place.update(file_entries)
+        self.block_place.update(block_entries)
+
+    def file_level(self, doc_place, doc, file_list):
+        key, parts, _ = file_list
+        parsed = _flow_list_entries("\n".join(parts).strip())
+        if parsed is None or parsed[1]:
+            return
+        for e in parsed[0]:
+            # The accepted entry evidence for an unplaced block's reason only; the printed
+            # placement counts come from the whole stub scan in placement(), repair20.
+            doc_place.setdefault(doc, []).append((key, e))
+
+    def block(self, section, lists, info, placed, file_entries):
+        counts = self.sections.setdefault(section, [0, 0])
+        counts[0] += 1
+        for key, form in info.get("forms", ()):
+            self.known_keys[key] += 1
+            self.forms[form] += 1
+        for key in info.get("other_keys", ()):
+            self.other_keys[key] += 1
+        if placed:
+            counts[1] += 1
+            return
+        if info.get("ambiguous"):
+            reason = "a known key stated twice made it ambiguous"
+        elif placed is None and info.get("placement_keys"):
+            reason = "its targets or archs value is not a list this parser reads"
+        elif placed is None:
+            reason = "it states no targets or archs of its own"
+            if any(_entry_places(k, e) for k, e in file_entries):
+                self.unplaced_file_placed += 1
+        else:
+            keys = {k for k, _ in lists if k in ("targets", "archs")}
+            if keys == {"targets", "archs"}:
+                reason = "it states targets and archs and one holds no accepted entry"
+            elif "targets" in keys:
+                reason = "its targets hold no accepted entry"
+            else:
+                reason = "its archs hold no arm64"
+        self.unplaced[reason] += 1
+
+    def end(self, path, doc_seen, doc_version, doc_tag, yielded, blocks, placed, loaded):
+        self.stubs += 1
+        self.documents += len(doc_seen)
+        for d in doc_seen:
+            self.versions[doc_version.get(d, "none stated")] += 1
+            self.tags[doc_tag.get(d, "no document header")] += 1
+        rel = self._rel(path)
+        self.yields.append((yielded, rel))
+        base = os.path.basename(path)
+        for group, names in SENTINEL_STUBS:
+            if base in names and len(self.sentinel_stubs) < 12:
+                self.sentinel_stubs.append((group, rel, yielded, blocks, placed))
+        self.loaded = loaded
+        self.current = None
+        self._pending = None
+
+    def _listing(self, counter, own=False, every=False):
+        # own: the census's own reason and form words, printed as written. Everything else came
+        # from a stub and goes through _census_name. every, repair20: a placement listing, all
+        # distinct entries with counts, none capped away and none cut, however many there are;
+        # its bound is the distinct placement spellings the SDK itself states.
+        items = sorted(counter.items(), key=lambda kv: (-kv[1], str(kv[0])))
+        if every:
+            return ", ".join(f"{_census_name(k, None)} x{n}" for k, n in items) or "none"
+        name = (lambda k: k) if own else (lambda k: k if k in self.OWN_WORDS else _census_name(k))
+        shown = ", ".join(f"{name(k)} x{n}" for k, n in items[:self.LIMIT])
+        more = len(items) - self.LIMIT
+        return (shown or "none") + (f", and {more} more distinct" if more > 0 else "")
+
+    def report(self, toks=None):
+        """The census lines. With toks, the whole read; without, the read stopped at a refusal."""
+        out = []
+        if toks is None and self.current is not None:
+            out.append(
+                "SDK stub census, partial: the stub read stopped at "
+                f"{_census_name(self._rel(self.current), 200)}, see below; the counts cover "
+                f"the {self.stubs} stubs read whole before it."
+            )
+        elif toks is None:
+            out.append(
+                "SDK stub census, partial: the stub read stopped after the last stub read whole, "
+                f"see below; the counts cover the {self.stubs} stubs read whole."
+            )
+        else:
+            out.append("SDK stub census, read before any verdict (counts, key names, placement "
+                       "entries, and stub paths only, no stub body):")
+        out.append(f"  stubs read whole: {self.stubs}; documents read: {self.documents}")
+        out.append(f"  tbd-version per document: {self._listing(self.versions)}")
+        out.append(f"  document tags: {self._listing(self.tags)}")
+        out.append(f"  top level keys, per document: {self._listing(self.top_keys)}")
+        out.append("  file level placement entries, every distinct targets and archs entry: "
+                   f"{self._listing(self.file_place, every=True)}")
+        out.append("  block placement entries, every distinct targets and archs entry in every "
+                   "section, undefineds and reexported libraries, mixed and nested lists "
+                   f"included: {self._listing(self.block_place, every=True)}")
+        out.append("  a block is placed only by its own targets entry arm64-ios exactly or arm64-ios "
+                   "with a numeric version only, or its own archs entry arm64 exactly")
+        if self.sections:
+            out.append("  blocks: " + "; ".join(
+                f"{_census_name(name)} {read} read, {placed} placed, {read - placed} unplaced"
+                for name, (read, placed) in sorted(self.sections.items())))
+        else:
+            out.append("  blocks: none in any exports or reexports section")
+        out.append(f"  unplaced blocks by the reason they contributed nothing: {self._listing(self.unplaced, own=True)}")
+        out.append("  unplaced blocks stating no placement of their own in a document whose file level "
+                   f"placement holds an accepted entry: {self.unplaced_file_placed} (file level "
+                   "placement is never inherited, as in tapi)")
+        out.append(f"  known keys in blocks: {self._listing(self.known_keys)}")
+        out.append(f"  other keys in blocks: {self._listing(self.other_keys)}")
+        out.append(f"  list forms of known keys: {self._listing(self.forms, own=True)}")
+        loaded = len(toks) if toks is not None else self.loaded
+        out.append(f"  exported symbols loaded{'' if toks is not None else ' before the stop'}: {loaded}")
+        zero = sum(1 for n, _ in self.yields if n == 0)
+        out.append(f"  stubs yielding no symbols: {zero} of {self.stubs}")
+        ranked = sorted(self.yields, key=lambda y: (y[0], y[1]))
+        low = ranked[:self.YIELDS]
+        high = sorted(self.yields, key=lambda y: (-y[0], y[1]))[:self.YIELDS]
+        fmt = lambda ys: "; ".join(f"{n} {_census_name(rel, 200)}" for n, rel in ys) or "none"
+        out.append(f"  lowest per stub yields: {fmt(low)}")
+        out.append(f"  highest per stub yields: {fmt(high)}")
+        found = {g for g, *_ in self.sentinel_stubs}
+        order = {g: i for i, (g, _) in enumerate(SENTINEL_STUBS)}
+        stubs_line = "; ".join(
+            f"{g} {_census_name(rel, 200)}: yield {n}, blocks read {b}, placed {p}"
+            for g, rel, n, b, p in sorted(self.sentinel_stubs, key=lambda x: (order[x[0]], x[1]))) or "none found"
+        absent = [g for g, _ in SENTINEL_STUBS if g not in found]
+        out.append(f"  sentinel stubs: {stubs_line}" + (f"; not found: {', '.join(absent)}" if absent else ""))
+        if toks is not None:
+            out.append("  sentinel symbols in the loaded set: " + ", ".join(
+                f"{s} {'yes' if s in toks else 'no'}" for s in SDK_SENTINELS))
+        return out
+
+
+def _sdk_tokens_read(sdk, census):
     """Symbols the SDK text stubs export, from their placed export lists only.
 
     Current version 4 stubs state targets, older ones state archs, and both are read. A block
-    contributes only when its own targets list holds the exact entry arm64-ios, or its own archs
-    list holds the exact entry arm64; a block stating both must satisfy both. Nothing defaults
+    contributes only when its own targets list holds the exact entry arm64-ios or arm64-ios
+    carrying only a numeric version, or its own archs list holds the exact entry arm64; a block
+    stating both must satisfy both. Nothing defaults
     to arm64: an unplaced block, a bare list before any section or outside a block, file level
     placement a block does not restate, armv7-ios, arm64e-ios, arm64-ios-simulator, and
     x86_64 all contribute nothing. Comments are stripped first, an unquoted apostrophe included, and
@@ -481,8 +2032,8 @@ def sdk_tokens(sdk):
     exception types, and class entries become the symbol names nm prints. A JSON stub or one
     stating tbd-version 5 or later fails the gate plainly by name: this parser does not read
     that shape, and silently yielding no tokens from it would be a false fail with no reason.
-    Flow lists as tapi writes them are the shape read; a block sequence list
-    contributes nothing and stops the gate in the safe direction. The standard document
+    Flow lists as tapi writes them read, and so does a block sequence indented under its key
+    or, repair20, at the key's own column, under the same strict item rules. The standard document
     shape is read too: a document header (three dashes, alone or with its tapi tag) opens
     a document, a document end line (three dots alone, trailing space or comment included)
     closes the current block and section and is never appended to a block, an umbrella stub
@@ -511,6 +2062,8 @@ def sdk_tokens(sdk):
     """
     toks = set()
     stubs = 0
+    if census is None:
+        census = _StubCensus(sdk)
     for root, _, files in os.walk(sdk):
         for f in sorted(files):
             if not f.endswith('.tbd'):
@@ -520,6 +2073,7 @@ def sdk_tokens(sdk):
             if stubs % 500 == 0:
                 print(f'  progress: reading SDK stub {stubs}, {len(toks)} exported symbols so far', flush=True)
             path = os.path.join(root, f)
+            census.begin(path)
             with open(path, errors='replace') as fh:
                 raw = fh.read()
             text = _strip_stub_comments(raw)
@@ -536,6 +2090,11 @@ def sdk_tokens(sdk):
             # of a standard tapi stub is read, not discarded as a stray line.
             blocks, section, current, dash_indent = [], None, None, None
             seen_top, in_document = set(), True
+            # Census only, repair19: which document each block stands in, each document's
+            # version, tag, and file level placement entries. None of it changes what is read
+            # or refused; file level placement is counted, never inherited.
+            doc, doc_seen, doc_version, doc_tag, doc_place = 0, set(), {}, {}, {}
+            block_docs, file_list = [], None
             for line in text.splitlines():
                 if not line.strip():
                     continue
@@ -543,6 +2102,7 @@ def sdk_tokens(sdk):
                     # The YAML document end tapi writes. Comments and trailing space were
                     # stripped above, so this is the marker alone at the start of its line.
                     section, current, dash_indent, in_document = None, None, None, False
+                    file_list = None
                     continue
                 if re.match(r"^---(?:\s|$)", line):
                     if not re.match(r"^---(?:\s+![A-Za-z0-9_!./-]+)?$", line):
@@ -552,10 +2112,14 @@ def sdk_tokens(sdk):
                         )
                     section, current, dash_indent = None, None, None
                     seen_top, in_document = set(), True
+                    doc += 1
+                    doc_tag[doc] = line[3:].strip() or 'no tag'
+                    file_list = None
                     continue
                 if re.match(r"^%[A-Za-z]", line):
                     # A YAML directive stands between documents and owes a header after it.
                     section, current, dash_indent, in_document = None, None, None, False
+                    file_list = None
                     continue
                 if not in_document:
                     raise SystemExit(
@@ -563,6 +2127,7 @@ def sdk_tokens(sdk):
                         "or directive with no following document header; refusing to append it to "
                         "the document before it or read it as a document of its own."
                     )
+                doc_seen.add(doc)
                 if line.startswith('{'):
                     raise SystemExit(
                         f"FAIL CLOSED: the SDK stub {path} holds a flow or JSON document, a shape "
@@ -576,6 +2141,8 @@ def sdk_tokens(sdk):
                             f"{top.group(1)} twice in one document; refusing to guess which one wins."
                         )
                     seen_top.add(top.group(1))
+                    census.top_keys[top.group(1)] += 1
+                    file_list = None
                     if top.group(1) == 'tbd-version':
                         # Every document counts, and only the plain integer tapi writes is
                         # read. A quoted, anchored, tagged, decimal, signed, empty, or
@@ -596,6 +2163,16 @@ def sdk_tokens(sdk):
                                 "read it as no symbols. A stated parser rule is owed before "
                                 "this SDK can clear."
                             )
+                        doc_version[doc] = value
+                    if top.group(1) in ('targets', 'archs'):
+                        # Census only: the file level placement list, flow or block sequence.
+                        value = (top.group(2) or '').strip()
+                        if value.startswith('['):
+                            file_list = (top.group(1), [value], _FlowContext())
+                            file_list[2].feed(value)
+                            if not file_list[2].is_open():
+                                census.file_level(doc_place, doc, file_list)
+                                file_list = None
                     # A section tapi writes stands alone on its line. A value after the
                     # colon is some other shape, and dash lines under it read as nothing.
                     section = top.group(1) if not (top.group(2) or '').strip() else None
@@ -614,6 +2191,18 @@ def sdk_tokens(sdk):
                         "leaving the section before it open."
                     )
                 if section not in ('exports', 'reexports'):
+                    # Census only: a wrapped file level flow list, or a file level placement
+                    # written as a block sequence. Read for counting, then skipped as before.
+                    if file_list is not None:
+                        file_list[1].append(line.strip())
+                        file_list[2].feed('\n' + line.strip())
+                        if not file_list[2].is_open():
+                            census.file_level(doc_place, doc, file_list)
+                            file_list = None
+                    elif section in ('targets', 'archs'):
+                        item = re.match(r"^\s*-\s+(\S+)$", line)
+                        if item:
+                            census.file_level(doc_place, doc, (section, ['[' + item.group(1) + ']'], None))
                     continue
                 dash = re.match(r"^( *)-(?:\s|$)", line)
                 if dash_indent is None and not dash:
@@ -627,6 +2216,7 @@ def sdk_tokens(sdk):
                 if dash and len(dash.group(1)) == dash_indent:
                     current = []
                     blocks.append(current)
+                    block_docs.append((doc, section))
                 elif dash and len(dash.group(1)) < dash_indent:
                     raise SystemExit(
                         f"FAIL CLOSED: the SDK stub {path} carries a dash line shallower "
@@ -645,8 +2235,11 @@ def sdk_tokens(sdk):
                 # block, so its targets and symbols are skipped with the key that holds them.
                 if current is not None:
                     current.append(line)
-            for block in blocks:
-                lists = _tbd_lists(block)
+            stub_toks = set()
+            placed_blocks = 0
+            for block, (block_doc, block_section) in zip(blocks, block_docs):
+                info = {}
+                lists = _tbd_lists(block, info)
                 if lists is None:
                     raise SystemExit(
                         f"FAIL CLOSED: the SDK stub {path} carries an export or reexport "
@@ -658,28 +2251,48 @@ def sdk_tokens(sdk):
                 placed = None
                 for key, entries in lists:
                     if key in ('targets', 'archs'):
-                        mine = 'arm64-ios' in entries if key == 'targets' else 'arm64' in entries
+                        mine = any(_entry_places(key, e) for e in entries)
                         placed = mine if placed is None else (placed and mine)
+                census.block(block_section, lists, info, placed, doc_place.get(block_doc, ()))
                 if not placed:
                     continue
+                placed_blocks += 1
                 for key, entries in lists:
                     if key in ('targets', 'archs'):
                         continue
                     for e in entries:
                         if key in ('objc-classes', 'weak-objc-classes', 'objc-weak-classes'):
-                            toks.add(f'_OBJC_CLASS_$_{e}')
-                            toks.add(f'_OBJC_METACLASS_$_{e}')
+                            stub_toks.add(f'_OBJC_CLASS_$_{e}')
+                            stub_toks.add(f'_OBJC_METACLASS_$_{e}')
                         elif key == 'objc-ivars':
-                            toks.add(f'_OBJC_IVAR_$_{e}')
+                            stub_toks.add(f'_OBJC_IVAR_$_{e}')
                         elif key == 'objc-eh-types':
-                            toks.add(f'_OBJC_EHTYPE_$_{e}')
+                            stub_toks.add(f'_OBJC_EHTYPE_$_{e}')
                         else:
-                            toks.add(e)
+                            stub_toks.add(e)
+            toks |= stub_toks
+            census.placement(text)
+            census.end(path, doc_seen, doc_version, doc_tag, len(stub_toks), len(blocks), placed_blocks, len(toks))
             # After each stub whole, the last one included: a stub parse that crossed the
             # deadline fails here, never carries its tokens into a later CLEAR.
             _check_deadline(f'after reading SDK stub {stubs}')
     _check_deadline('after reading the SDK stubs')
     return toks, stubs
+
+
+def sdk_tokens(sdk, census=None):
+    """The stub read above, with the census kept honest on a stop, repair20: a refused stub,
+    a deadline inside one, or any other stop rolls that stub's pending census counts back
+    before the refusal travels, so the partial census covers exactly the stubs read whole
+    before it, one basis for every count. A stub read whole before a later deadline stays
+    counted, because it was read whole."""
+    if census is None:
+        census = _StubCensus(sdk)
+    try:
+        return _sdk_tokens_read(sdk, census)
+    except BaseException:
+        census.discard_current()
+        raise
 
 def in_sdk(sym, toks):
     return sym in toks
@@ -851,12 +2464,37 @@ def _main_inner():
         return fail('no defined external symbols were parsed from the shipped binaries')
 
     say('Reading the SDK text stubs, every stub, every placed export list.')
-    toks, stubs = sdk_tokens(sdk)
+    census = _StubCensus(sdk)
+    try:
+        toks, stubs = sdk_tokens(sdk, census)
+    except SystemExit as err:
+        # Repair19: a refused stub or an expired deadline still leaves what was read, so the
+        # next decision has evidence. The refusal itself follows, as before.
+        if not isinstance(err.code, int):
+            for line in census.report():
+                say(line)
+        raise
     _check_deadline('after the SDK stub phase')
     say(f'SDK text stubs read: {stubs}')
     say(f'SDK exported symbols loaded: {len(toks)}')
-    if stubs < 1 or not toks:
-        return fail('the SDK holds no text stubs or yielded no exported symbols, so system symbols cannot be checked')
+    # Repair19: the census, always, before any verdict on the SDK or the app.
+    for line in census.report(toks):
+        say(line)
+    missing = [s for s in SDK_SENTINELS if s not in toks]
+    if missing:
+        # Repair19: the self test. Never thousands of unresolved app symbols, never a pass.
+        # Repair20: no stubs at all and stubs yielding no symbols are this same failure, in
+        # these words, with every missing sentinel named; the older generic empty SDK error
+        # stood before it and named neither.
+        empty = ('The SDK holds no text stubs. ' if stubs < 1 else
+                 'The stubs yielded no exported symbols. ' if not toks else '')
+        return fail(
+            f'SDK parser failure, not an app symbol verdict: {len(toks)} exported symbols were '
+            f'loaded from {stubs} stubs and the sentinel symbols {", ".join(missing)} are not '
+            f'among them. {empty}Every iPhoneOS SDK exports them, so the stub parser did not '
+            "read this SDK's stub shape. The stub census above names what it read. No app "
+            'symbol was resolved, and a stated parser rule is owed before this SDK can clear.'
+        )
     bad, watched = [], []
     total = 0
     special = 0

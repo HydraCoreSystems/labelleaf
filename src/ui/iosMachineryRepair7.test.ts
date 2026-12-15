@@ -21,6 +21,16 @@ vi.setConfig({ testTimeout: 180_000 });
 
 const ROOT = join(__dirname, "..", "..");
 
+// Repair19: the checker now requires the sentinel symbols every real iPhoneOS SDK exports
+// (_objc_msgSend, _strlen, _swift_once, _OBJC_CLASS_$_NSString) before it resolves any app
+// symbol, and stops as an SDK parser failure without them. Every fixture SDK meant to load
+// carries them in a stub of their own, so each case below still fails or clears for its own
+// reason, never for a missing sentinel. An SDK meant to be empty stays empty.
+const SENTINEL_STUB =
+  "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios ]\ninstall-name: '/usr/lib/libSentinels.dylib'\n" +
+  "exports:\n  - targets: [ arm64-ios ]\n    symbols: [ _objc_msgSend, _strlen, _swift_once ]\n" +
+  "    objc-classes: [ NSString ]\n...\n";
+
 function inTemp<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "labelleaf-repair7-"));
   try {
@@ -95,6 +105,7 @@ function runSymbols(
   const sdk = join(dir, "sdk");
   mkdirSync(sdk, { recursive: true });
   writeFileSync(join(sdk, "libSystem.tbd"), sdkBody);
+  if (sdkBody) writeFileSync(join(sdk, "Sentinels.tbd"), SENTINEL_STUB);
   const report = join(dir, "symbol-check.txt");
   const r = spawnSync("python3", [join(ROOT, "scripts", "check_ipa_symbols.py"), makeIpa(dir, entries), "--sdk", sdk, "--report", report], {
     encoding: "utf8",
@@ -360,7 +371,10 @@ describe("stub keys at the block's own indentation, and the undefined nm kind", 
         "  - targets: [ arm64-ios ]\n    symbols: [ _other_thing ]\n",
       nestedSequence: placed("    metadata:\n      - targets: [ arm64-ios ]\n        symbols: [ _system_thing ]\n"),
       flowBlock: good + "  - { targets: [ arm64-ios ], symbols: [ _system_thing ] }\n",
-      blockSequence: placed("    symbols:\n      - _system_thing\n"),
+      // Repair19 reads a plain block sequence list under the flow list rules, by brief, so the
+      // plain case that stood here now loads and is proved in iosMachineryRepair19.test.ts.
+      // A block sequence whose item is itself a list is still no list this parser reads.
+      blockSequenceNested: placed("    symbols:\n      - [ _system_thing ]\n"),
       quotedScalar: placed('    note: "symbols: [ _system_thing ]"\n'),
       plainWrapped: placed("    note: see the list\n      symbols: [ _system_thing ]\n"),
       deeperKey: placed("      symbols: [ _system_thing ]\n"),

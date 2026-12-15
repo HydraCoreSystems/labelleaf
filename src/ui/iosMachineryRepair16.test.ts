@@ -22,6 +22,15 @@ vi.setConfig({ testTimeout: 180_000 });
 // Synthetic fixtures only: no runner, real SDK, real IPA, archive, or upload is proved here.
 
 const ROOT = join(__dirname, "..", "..");
+// Repair19: the checker now requires the sentinel symbols every real iPhoneOS SDK exports
+// (_objc_msgSend, _strlen, _swift_once, _OBJC_CLASS_$_NSString) before it resolves any app
+// symbol, and stops as an SDK parser failure without them. Every fixture SDK meant to load
+// carries them in a stub of their own, so each case below still fails or clears for its own
+// reason, never for a missing sentinel. An SDK meant to be empty stays empty.
+const SENTINEL_STUB =
+  "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios ]\ninstall-name: '/usr/lib/libSentinels.dylib'\n" +
+  "exports:\n  - targets: [ arm64-ios ]\n    symbols: [ _objc_msgSend, _strlen, _swift_once ]\n" +
+  "    objc-classes: [ NSString ]\n...\n";
 const workflow = readFileSync(join(ROOT, ".github", "workflows", "ios-build.yml"), "utf8");
 const wlines = workflow.split("\n");
 const lineOf = (needle: string) => wlines.findIndex((l) => l.includes(needle));
@@ -105,7 +114,10 @@ function runSymbols(
   writeFileSync(join(bin, "nm"), opts.nmBody ??
     '#!/usr/bin/env bash\ncase "$*" in *"-g -U"*) cat "$NM_DIR/defined" ;; *) cat "$NM_DIR/undefined" ;; esac\n',
     { mode: 0o755 });
-  if (opts.sdk !== "") writeFileSync(join(sdk, "libBig.tbd"), opts.sdk ?? bigStub(80_000));
+  if (opts.sdk !== "") {
+    writeFileSync(join(sdk, "libBig.tbd"), opts.sdk ?? bigStub(80_000));
+    writeFileSync(join(sdk, "Sentinels.tbd"), SENTINEL_STUB);
+  }
   const report = join(dir, "symbol-check.txt");
   const r = spawnSync("python3",
     [join(ROOT, "scripts", "check_ipa_symbols.py"), ipa, "--sdk", sdk, "--report", report, ...(opts.extraArgs ?? [])],
@@ -120,7 +132,9 @@ describe("the symbol gate reads a real scale list once, whole", () => {
     inTemp((dir) => {
       const r = runSymbols(dir);
       expect(r.status, r.text).toBe(0);
-      expect(r.report).toContain("SDK exported symbols loaded: 80000");
+      // 80,000 from the big list and five from the sentinel stub: three symbols and the
+      // NSString class and metaclass.
+      expect(r.report).toContain("SDK exported symbols loaded: 80005");
       expect(r.report).toContain("RESULT: CLEAR.");
       expect(r.text).toContain("progress: defined symbols");
     });
@@ -208,7 +222,7 @@ describe("time bounds fail closed, never pass", () => {
     });
     inTemp((dir) => {
       const r = runSymbols(dir, { sdk: "" });
-      expect(r.status).toBe(1); expect(r.report).toContain("no text stubs");
+      expect(r.status).toBe(1); expect(r.report).toContain("SDK parser failure"); expect(r.report).toContain("no text stubs");
     });
     inTemp((dir) => {
       const r = runSymbols(dir, { sdk: bigStub(30), defined: "" });
@@ -216,11 +230,14 @@ describe("time bounds fail closed, never pass", () => {
     });
   });
 
-  it("executed: the flow scanner answers the edge spellings the whole text scan answered", () => {
+  // Repair27: a lone opening quote is an unterminated scalar and reads open. The old whole
+  // text answer read it closed from its last character, the same false edge that refused a
+  // wrapped scalar ending a line in doubled or escaped quote text. Every other case stands.
+  it("executed: the flow scanner answers the edge spellings, lone opening quote open", () => {
     const r = helper([
       "cases = {'': False, '[': True, '[ _a ]': False, \"'open\": True, \"'a''b'\": False,",
       " '\"a\\\\\\\\\"b\"': False, '\"trailing\\\\\\\\': True, \"don't [ x ]\": False,",
-      " '[ { ]': True, ']': False, \"'\" : False, '\"': False}",
+      " '[ { ]': True, ']': False, \"'\" : True, '\"': True}",
       "bad = [t for t, want in cases.items() if mod._flow_open(t) is not want]",
       "print('bad', bad)",
     ].join("\n"));

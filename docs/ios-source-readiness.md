@@ -5,8 +5,18 @@ Preparation only. This report covers the exact Apple release source at commit
 bundle and package `com.gatheringmoss.labelleaf`, plus the machinery, test, and readiness record
 changes made on top of it. It records what the source shows, what it cannot prove, and the one gate
 that stays **fail closed** until the desk reads App Store Connect. No build, signature, archive,
-workflow dispatch, upload, or submission was made for this report, and nothing here is submission
-ready.
+workflow dispatch, upload, or submission was made in the repair15 work that updated this report,
+and nothing here is submission ready.
+
+The first real build run, taken as written and not rechecked here: GitHub run 49463892395 on
+December 14, 2026, branch labelleaf-vc4 at `7b9541c2aec36732274d71c9345630528273994d`, store
+build number 1, build number 2, upload off. It failed closed at the step that scopes manual
+signing to the app target configurations only, in substance: configuration Debug carries a
+conditional signing key CODE_SIGN_IDENTITY[...], refusing to edit. No IPA was produced. That
+failure named a Debug configuration and the conditional key; it did not by itself prove the
+rest of the real generated project shape, and no archive, codesign, simulator, phone, printer,
+purchase, restore, or review followed from it. Repair15 handles the one standard generated
+form named under signing below, in source and fixtures only.
 
 Desk facts of December 14, 2026, taken as written and not rechecked here: Android build 4 is live on
 Google Play. App Store Connect holds version 1.1.0 as REJECTED with only iOS build 1, so source build 2
@@ -86,24 +96,28 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    distribution identity, and the team into the two app build configurations that carry
    `com.gatheringmoss.labelleaf`, four keys, and removes those four keys from every other
    configuration. It parses signing keys quoted as Xcode writes them or unquoted, with one bracket
-   condition or several, and fails closed, without writing, on any guarded conditional signing key
-   in any block, any duplicate signing key, current or legacy, in any configuration block, app, test,
+   condition or several, reading the actual bracket conditions, and fails closed, without
+   writing, on every conditional watched key apart from the one generated identity form below,
+   in any block, any duplicate signing key, current or legacy, a duplicated recognized
+   generated conditional identity included, in any configuration block, app, test,
    package, or project level, a duplicate block id, a nested, unterminated, or nonstandard block
    closing, a configuration block it cannot see, a trailing comment hiding a key (a comment after
    the semicolon is parsed and stripped, and a guarded looking line the parser cannot parse is
    refused), a second XCBuildConfiguration section, a configuration block outside the one
-   section in any isa spelling, any line naming XCBuildConfiguration that is not a section
-   marker or a parsed block's isa line (the isa line itself reads with a trailing comment or
-   tight spacing, so neither hides a block), a stray watched line inside the section but outside
-   any parsed block, a duplicate or conditional bundle identifier, a duplicate configuration name, a
+   section in any isa spelling, any line naming XCBuildConfiguration in decoded comment blanked code
+   that is not a parsed block's isa line (the markers are comments, and the isa line itself
+   reads with a trailing comment or tight spacing, so neither hides a block), any line inside
+   the section but outside a parsed block naming a watched key, a duplicate or conditional bundle identifier, a duplicate configuration name, a
    conditional or duplicate CODE_SIGNING_ALLOWED or CODE_SIGNING_REQUIRED or either set to
    anything but YES on an app configuration, a profile value carrying a semicolon, a brace, a
    quote, a backslash, a control character, a comment marker, or build setting variable syntax
    such as $(PRODUCT_NAME), a team id that is not exactly ten
    alphanumerics, and anything other than exactly one Debug and one Release app configuration. The
-   edited text is read back with the same parser and the full pre edit checks are rerun on it,
-   dictionary binding, conditional and duplicate keys, identity, switches, and unparseable or
-   unplaceable lines included. Exactly one parsed buildSettings dictionary is required per
+   edited text is read back with the same parser and the full pre edit checks are rerun on it
+   with no conditional allowance, dictionary binding, conditional and duplicate keys, identity,
+   switches, and unparseable or unplaceable lines included, and the readback proves explicitly
+   that no conditional watched key survives anywhere, no legacy profile survives, only the app
+   configurations carry signing keys, and the app values are exact. Exactly one parsed buildSettings dictionary is required per
    configuration: a missing, renamed, compact, or second dictionary, any other line whose key is
    buildSettings or that names it unplaced in code, a quoted or escaped dictionary key included
    (the word inside a quoted value is string text and no anchor), an escaped bundle identifier or
@@ -119,6 +133,102 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    alike, and the count removed is named in the result and the report. That removal is not fail closed
    and is never claimed as fail closed. A conditional `PROVISIONING_PROFILE`, or that key more than
    once in any one block, does fail closed.
+   The one generated conditional identity disposition, repair15, stated once. Standard Xcode
+   and Expo generated projects commonly carry a quoted project level line such as
+   `"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";` in Debug and Release
+   configurations with no `PRODUCT_BUNDLE_IDENTIFIER`, and an app configuration may carry that
+   exact generated conditional. The parser recognizes only a single direct buildSettings line
+   for `CODE_SIGN_IDENTITY` with raw bracket content exactly `sdk=iphoneos*`, no whitespace
+   or comment normalization of any kind, so spaces around tokens, split tokens, tabs, a
+   nonbreaking space, a form feed, and a comment inside the condition all refuse, quoted or
+   unquoted as the parser already allows, with a plain parseable value carrying no escape, no
+   C0, delete, or C1 control character (U+0080 through U+009F included), and no dollar at
+   all, so no build setting variable syntax in any spelling. That line is allowed only where
+   the explicit configuration name is Debug or Release and the block carries exactly the
+   requested bundle id, or carries no bundle id and is proved project level from the pbxproj
+   itself. No bundle alone is never that proof: when the allowance is needed, the one plain
+   top level rootObject must name the one PBXProject object, and that project must resolve
+   through its one buildConfigurationList to one XCConfigurationList whose
+   buildConfigurations ids name that block. That proof parses the whole comment blanked file
+   as an old style plist and accounts for every object in the one objects dictionary,
+   sections included because sections are only comments, with escapes decoded, a key twice
+   in any one dictionary refused, keys and isa values judged in context, and ordinary quoted
+   values, shell script text, comments, and compact build files left ordinary, the stated scan
+   exceptions aside: XCBuildConfiguration in decoded comment blanked code on any line but a parsed
+   configuration block isa line refuses, a line inside the configuration section but outside a
+   parsed block naming a watched key refuses, and spaced old style plist data refuses in the
+   whole parse. Only configuration blocks are forced into the one section. Section markers are
+   comments, so in a proof run a plain top level rootObject, or a plain PBXProject, native,
+   aggregate, or legacy target, XCConfigurationList, or ordinary object standing between those
+   markers as a direct entry where the whole plist places it, is judged under the same graph and
+   line rules as the same entry elsewhere, the scan exceptions just stated aside; its section
+   position alone neither hides it nor refuses it, and no unambiguous placement is false failed
+   for standing there. A duplicate, sharing, compact, quoted, escaped, conditional, nested, or
+   stray ownership object or key between the markers is still an object or key in code and fails
+   under those same rules. Every object holds a plain 24 hex id stated once and one plain isa,
+   the isa and ownership keys stand only as direct entries of an object and rootObject only at
+   the top level, ownership ids and keys stand plain, unquoted and unescaped, and the
+   configuration objects in the whole file are exactly the parsed blocks. Indentation
+   restrictions are exactly these, no wider than the parser. Every run: a configuration block
+   header, exactly two tabs; its closing, exactly two tabs and }; with nothing else on the
+   comment blanked line, so trailing whitespace or a trailing comment there refuses; and its one
+   buildSettings closing, exactly three tabs or two or more ordinary spaces and };, with optional
+   trailing whitespace in the comment blanked code, a complete trailing comment blanked to spaces
+   included, so no indentation, one space, nonbreaking spaces, two or four tabs, and tabs mixed
+   with a space there refuse. A proof run only, in addition: the rootObject line, one tab; the
+   header and object closing of an ownership object, meaning an object that is a PBXProject, an
+   XCConfigurationList, or a native, aggregate, or legacy target, or that carries a direct
+   buildConfigurationList, buildConfigurations, or targets entry, two tabs; that object's isa
+   line, three tabs; the buildConfigurationList line of the project and of each target, the
+   PBXProject targets opening, and each XCConfigurationList buildConfigurations opening, three
+   tabs. A configuration isa line, its buildSettings opening, and every other configuration body
+   line but the buildSettings closing, and a targets or buildConfigurations item line holding one
+   plain id alone and its list closing line, may carry any leading whitespace or none, spaces,
+   tabs, and a nonbreaking space included. No other line has an indentation restriction in this
+   parser, though its token, shape, scan, and graph rules still apply.
+   The configuration ownership graph is
+   closed and no wider: every XCConfigurationList is named by exactly one
+   buildConfigurationList, the project's or one native, aggregate, or legacy target's (an
+   arbitrary or dependency reference to a list id is outside that count), every such target
+   carries its own list, every configuration is owned exactly once and carries exactly one
+   explicit nonempty direct name line, never its header comment, the value unescaped in
+   ordinary, unicode, and octal spelling alike and free of C0, delete, C1, and invisible
+   format characters and of surrounding whitespace, quoted plain and unquoted spellings read
+   as the same name and names unique within each list, the app Debug and Release read from
+   those explicit lines stand in the same list under exactly one PBXNativeTarget, and the
+   project plain targets list names exactly the target objects, that app target included,
+   with no duplicate, unanswered, or non target id. A uniquely named extra configuration, a
+   Beta included, and lists that do not mirror each other are not refused. In code, missing,
+   duplicate, ambiguous, unparseable, quoted or escaped ids and ownership keys, or compact,
+   conditional, nested, stray, shared, unowned, unreferenced, or mismatched root, target, list,
+   or configuration ownership that breaks the graph or line rules above therefore fails closed
+   whether it stands alone or beside a plain proof, between the configuration markers or
+   elsewhere, a second no bundle, foreign, or TEST_HOST Debug or Release in the app list, a
+   duplicate or escaped name in any list, and an unnamed or empty named configuration included.
+   Commented text is no object and supplies no proof. Other references are not proved and not
+   claimed: mainGroup, phases, file
+   references, dependencies, arbitrary references to a list id, package references beyond
+   their objects counting, productType, target names and product references, configuration
+   mirroring across lists, defaultConfigurationName, archive and object versions, extra top
+   level keys, and an unknown ordinary isa stand outside this graph. A real generated ownership shape this
+   refuses is parser shape to state with the real line in hand, not a bad project. A project
+   needing no no bundle conditional is not made to carry that proof. A project level plain
+   signing switch set to NO is preexisting switch scope outside the app switch check, survives,
+   and is not claimed cleared. The recognized line is
+   removed before any plain signing key is written or cleared, counted in the result, and
+   named in the signing report, so it can never compete with the plain manual identity. Manual,
+   Apple Distribution, the team, and the profile then stand only on exactly one app Debug and
+   one app Release and plain guarded signing keys are cleared from every other configuration.
+   In a run where that proof was needed, no package, test, project, or foreign target shares
+   those configurations either, because the closed graph proved their one native target. A
+   run needing no no bundle conditional identifies the app by bundle id in the configurations
+   alone and claims no target ownership. Every other conditional watched
+   key still fails closed: other SDKs, the simulator, config conditions, several conditions,
+   conditional style, team, profile, legacy profile, bundle id, or signing switches. A foreign
+   bundle, a strangely named, unnamed, test shaped, stray, or unproved no bundle configuration, a duplicated recognized
+   conditional, an escaped key, condition, or value, a variable value, a nested or outside
+   dictionary placement, an unparseable watched line, and a comment or quote structure edit
+   also fail closed.
    The profile name and the team id are written into the signing report, the run log, and the saved
    artifact. They are identifiers, not credential values, but they do enter artifacts.
    Base configuration files are unread, plainly: a baseConfigurationReference is counted and
@@ -136,14 +246,18 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    switches, identity, and prose can never be unlocked into code. A complete comment on an edited
    line stays editable. Code is scanned after old style plist escapes are decoded
    for the scan, so an escaped class or key spelling is seen and refused. A compact one line
-   configuration and a non 24 hex id still refuse in the safe direction. A CRLF project, a space
-   indented dictionary, and a complete trailing comment on the dictionary closing line read as
-   ordinary. Named false fails beyond the generated shape, safe direction: an innocent nested
+   configuration and a non 24 hex id still refuse in the safe direction. A CRLF project, a
+   buildSettings dictionary whose opening and direct lines carry any leading whitespace or
+   none and whose closing stands in exactly three tabs or two or more ordinary spaces, and a
+   complete trailing comment on that closing line read as ordinary; the other closing shapes
+   named in the indentation rules above refuse. Named false fails beyond the generated shape, safe direction: an innocent nested
    dictionary inside buildSettings, a list item holding unquoted words and a space with no comma,
    and an unquoted URL whose slashes read as a comment, because Xcode writes quoted URLs, one
    item to a line, and no nested build setting dictionary.
    Hand made fixtures prove none of the real prebuild project, Pods project, package graph, or
-   xcconfig shapes.
+   xcconfig shapes beyond the one December 14, 2026 real run fact above, that a Debug
+   configuration carried a conditional `CODE_SIGN_IDENTITY` and this step failed closed with
+   no IPA.
 6. The finished IPA is checked three ways: its identity (bundle id, version, build, executable,
    and device family), its embedded JavaScript bundle, and its symbols. All three are bound to
    the one named app, `Payload/LabelLeaf.app`: the identity step requires exactly one lowercase .app
@@ -213,8 +327,8 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    library exports it and not reexport graph proof. A real reexported shipped symbol, a private
    system symbol in no stub, an intentional dynamic lookup meant to be tolerated missing, a
    dummy framework with no undefined lines, a binary with no defined externals, and real nm or
-   file shapes beyond the parser would each stop a correct build in the safe direction. The
-   first real run may need a stated rule change there, never a silent loosening. Weak undefined
+   file shapes beyond the parser would each stop a correct build in the safe direction.
+   A real run that reaches this gate may need a stated rule change there, never a silent loosening. Weak undefined
    references are parsed evidence only and are not resolved.
    `scripts/ipa-bundle-gate.ts` requires exactly one bundle whose name ends in `.jsbundle` in any letter
    case anywhere in the archive, spelled `main.jsbundle` at the app root, at or above the size
@@ -422,11 +536,14 @@ here claims one does.
 
 Every residual below stays unproved. Even a clear machinery audit proves none of them.
 
-1. The exact runner and Xcode 27: that the `xcode-27` runner exists, what it lists, and that it can
-   select Xcode 27 for these workflows.
-2. The real prebuild project shape including quoted keys, comments, isa lines, and base
-   configuration files (xcconfigs are unread), the Pods and package graph, and pod install.
-   Hand made project fixtures prove none of those shapes.
+1. The exact runner and Xcode 27 beyond the December 14, 2026 run reaching the signing scope
+   step and failing closed there: what the runner lists, its Xcode selection in detail, and
+   whether it can archive this app at all.
+2. The real prebuild project shape beyond that one run fact, a Debug configuration carrying a
+   conditional `CODE_SIGN_IDENTITY`, including the rest of its quoted keys, comments, isa
+   lines, rootObject, project, target, and configuration list ownership objects, and base configuration files (xcconfigs are unread), the Pods and package graph, and
+   pod install. Hand made project fixtures prove none of the rest of those shapes, and whether
+   the repair15 rule reads the next real generated project whole is unproved until a run does.
 3. Archive, codesign, an IPA, its symbols on a real artifact including real nm and file shapes,
    reexports, private system symbols, dummy frameworks, dynamic lookups, duplicate binary
    names, the SDK stub version and shapes on that runner, and real bundle

@@ -20,22 +20,107 @@
 // project level configuration alike, and the count removed is named in the result and the report.
 // That removal is not fail closed and is never claimed as fail closed. A conditional
 // PROVISIONING_PROFILE, or PROVISIONING_PROFILE more than once in any one block, does fail closed,
-// exactly like every other guarded signing key.
+// exactly like every other guarded signing key apart from the one generated identity form below.
+//
+// The one generated conditional identity, stated once. The first real build run, GitHub run
+// 49463892395 on December 14, 2026, branch labelleaf-vc4 at
+// 7b9541c2aec36732274d71c9345630528273994d, store build number 1, build number 2, upload off,
+// failed closed at the step that scopes manual signing to the app target configurations only:
+// configuration Debug carries a conditional signing key CODE_SIGN_IDENTITY[...], refusing to
+// edit. No IPA was produced. That failure named a Debug configuration and the conditional key;
+// it did not by itself prove the rest of the real generated project shape. Standard Xcode and
+// Expo generated projects commonly carry a quoted project level line such as
+// "CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer"; in Debug and Release configurations
+// with no PRODUCT_BUNDLE_IDENTIFIER, and an app configuration may carry that exact generated
+// conditional. This parser therefore reads the actual bracket condition and recognizes only one
+// form: a single direct buildSettings line for CODE_SIGN_IDENTITY with raw bracket content exactly
+// sdk=iphoneos*, no whitespace or comment normalization of any kind, quoted or unquoted as this
+// parser already allows, with a plain parseable value carrying no escape, no control character
+// (C0, delete, or C1 U+0080 through U+009F), and no dollar at all, so no build
+// setting variable syntax in any spelling. That line is allowed only in a Debug or Release
+// configuration carrying exactly the requested bundle id, or in a Debug or Release project
+// level configuration carrying no PRODUCT_BUNDLE_IDENTIFIER. No bundle alone is never proof of
+// project level: when that allowance is needed, the one plain top level rootObject must name
+// the one PBXProject object, and that project must resolve through its one
+// buildConfigurationList to one XCConfigurationList whose buildConfigurations ids name that
+// block. The configuration ownership graph is closed in that proof and no wider: every
+// XCConfigurationList is named by exactly one buildConfigurationList, the project's or one
+// native, aggregate, or legacy target's (an arbitrary or dependency reference to a list id
+// is outside that count and not proved), every such target carries its own list, every
+// configuration is owned exactly once and carries exactly one explicit nonempty direct name
+// line, unescaped and free of controls and invisible format characters, quoted plain and unquoted spellings read as the same
+// name, unique within its list, never the header comment, the app Debug and Release read
+// from those explicit lines stand in the same list under exactly one PBXNativeTarget, and
+// the project plain targets list names exactly the target objects, that app target included,
+// with no duplicate or unanswered id. A uniquely named extra configuration, a Beta included,
+// and lists that do not mirror each other's names are not refused by that graph. That proof
+// reads the whole file as an old style plist, every object in the one objects dictionary,
+// sections included because sections are only comments, with keys and isa values judged in
+// context and ordinary quoted values left ordinary, the stated scan exceptions aside:
+// XCBuildConfiguration in decoded comment blanked code on any line but a parsed configuration block isa
+// line refuses, a line inside the configuration section but outside a parsed block naming a
+// watched key refuses, and spaced old style plist data refuses in the whole parse. Only
+// configuration blocks are forced into the one section. Section markers are comments, so in a
+// proof run a plain top level rootObject, or a plain PBXProject, native, aggregate, or legacy
+// target, XCConfigurationList, or ordinary object standing between those markers as a direct
+// entry where the whole plist places it, is judged under the same graph and line rules as the
+// same entry elsewhere, the scan exceptions just stated aside; its section position alone
+// neither hides it nor refuses it, and no unambiguous placement is false failed for standing
+// there. A duplicate, sharing, compact, quoted, escaped, conditional, nested, or stray ownership
+// object or key between the markers is still an object or key in code and fails under those same
+// rules. In code, missing, duplicate, ambiguous, unparseable, quoted or escaped ids and
+// ownership keys, or compact, conditional, nested, stray, shared, unowned, unreferenced, or
+// mismatched root, target, list, or configuration ownership that breaks the graph or line rules
+// above therefore fails closed whether it stands alone or beside a plain proof, between the
+// configuration markers or elsewhere. Commented text is no object and supplies no proof.
+// Indentation restrictions are exactly these, no wider than the parser. Every run: a
+// configuration block header, exactly two tabs; its closing, exactly two tabs and }; with
+// nothing else on the comment blanked line, so trailing whitespace or a trailing comment there
+// refuses; and its one buildSettings closing, exactly three tabs or two or more ordinary spaces
+// and };, with optional trailing whitespace in the comment blanked code, a complete trailing
+// comment blanked to spaces included, so no indentation, one space, nonbreaking spaces, two or
+// four tabs, and tabs mixed with a space there refuse. A proof run only, in addition: the
+// rootObject line, one tab; the header and object closing of an ownership object, meaning an
+// object that is a PBXProject, an XCConfigurationList, or a native, aggregate, or legacy target,
+// or that carries a direct buildConfigurationList, buildConfigurations, or targets entry, two
+// tabs; that object's isa line, three tabs; the buildConfigurationList line of the project and
+// of each target, the PBXProject targets opening, and each XCConfigurationList
+// buildConfigurations opening, three tabs. A configuration isa line, its buildSettings opening,
+// and every other configuration body line but the buildSettings closing, and a targets or
+// buildConfigurations item line holding one plain id alone and its list closing line, may carry
+// any leading whitespace or none, spaces, tabs, and a nonbreaking space included. No other line
+// has an indentation restriction in this parser, though its token, shape, scan, and graph rules
+// still apply. Other
+// references are not proved and not claimed: mainGroup, phases, file references,
+// dependencies, arbitrary references to a list id, productType, target names and product
+// references, configuration mirroring across lists, defaultConfigurationName, archive and
+// object versions, extra top level keys, and an unknown ordinary isa stand outside this graph.
+// A project needing no no bundle conditional is not made
+// to carry that proof. It is removed before any plain
+// signing key is written or cleared, counted in the result, and named in the report, so it can
+// never compete with the plain manual identity. That removal is a stated disposition of one
+// generated form, never a general conditional key allowance. A foreign bundle configuration, a
+// strangely named no bundle configuration, or any ambiguous location fails closed.
 //
 // This script fails closed, without writing, on:
 //   * a configuration block this parser cannot see, a duplicate block id, or a nested, unterminated,
 //     or nonstandard block closing;
-//   * any guarded signing key, current or legacy, repeated inside any one configuration block;
-//   * any guarded conditional signing key in any block, quoted as Xcode writes it or unquoted, with
-//     one bracket condition or several, such as "CODE_SIGN_IDENTITY[sdk=iphoneos*]";
+//   * any guarded signing key, current or legacy, repeated inside any one configuration block,
+//     a duplicated recognized generated conditional identity included;
+//   * every conditional watched key apart from the one generated identity form above, in any
+//     block, quoted as Xcode writes it or unquoted: other SDKs, the simulator, config
+//     conditions, several conditions, conditional style, team, profile, legacy profile, bundle
+//     id, or signing switches, and that generated form with an escaped key, condition, or
+//     value, a variable value, or an ineligible name or bundle;
 //   * a profile value carrying a semicolon, a brace, a quote, a backslash, a control character, a
 //     comment marker, or build setting variable syntax such as $(PRODUCT_NAME), or a team id that
 //     is not exactly ten alphanumerics;
 //   * a guarded looking line this parser cannot parse, a trailing comment hiding a key, a second
 //     XCBuildConfiguration section, a configuration isa line outside the one section, any line
-//     naming XCBuildConfiguration that is not a section marker or a parsed block's isa line
-//     (a trailing comment or tight spacing on the isa line itself parses, so neither hides a
-//     block), or a stray watched line inside the section but outside any parsed block;
+//     naming XCBuildConfiguration in decoded comment blanked code that is not a parsed block's isa line
+//     (the markers are comments, and a trailing comment or tight spacing on the isa line itself
+//     parses, so neither hides a block), or any line inside the section but outside a parsed
+//     block naming a watched key;
 //   * a duplicate or conditional PRODUCT_BUNDLE_IDENTIFIER, an escaped bundle identifier or
 //     signing switch value (an identity spelled with a plist escape is refused, never compared
 //     raw and waved past as some other app), a duplicate configuration name, a second
@@ -61,8 +146,11 @@
 // The edited text is read back with the same parser and the full pre edit checks are rerun on it,
 // dictionary, conditional and duplicate keys, identity, switches, and unparseable watched lines
 // included, before it is returned.
-// Hand made fixtures prove none of the real prebuild project, Pods project, or package graph shapes.
-// Those stay named residuals until a real generated project is read. Base configuration files are
+// Hand made fixtures prove none of the real prebuild project, Pods project, or package graph
+// shapes beyond the one fact the December 14, 2026 real run established, that a Debug
+// configuration carried a conditional CODE_SIGN_IDENTITY and this step failed closed with no
+// IPA. The rest of those shapes stay named residuals until a real generated project is read
+// through this step. Base configuration files are
 // UNREAD, plainly: a baseConfigurationReference (an xcconfig, which is exactly where generated
 // Pods settings live) is counted and named in the report, and nothing here opens that file, so a
 // signing key inside an xcconfig is outside this parser. That is a named residual, not a claim.
@@ -77,9 +165,12 @@
 // stand in code inside that dictionary. A complete comment on an edited line is ordinary and
 // stays editable; a line that begins or ends inside a block comment or a quoted string is refused
 // before any edit, so no edit can break a comment open or leave a stray closer standing as code.
-// Code is scanned after old style plist escapes are decoded for the scan, so an escaped class
-// or key spelling such as XCBuild backslash U0043 onfiguration is seen and refused, never
-// invisible. The safe direction, also plainly: a non 24 hex id, a compact one line
+// Code is scanned after old style plist escapes are decoded for the scan, unicode, octal,
+// standard control escapes, and a backslash before an ordinary character included, so an
+// escaped class or watched key spelling is seen and refused, never invisible. Ordinary quoted
+// values and comments stay values and comments. A project level plain CODE_SIGNING_ALLOWED or
+// CODE_SIGNING_REQUIRED set to NO is preexisting switch scope outside the app switch check and
+// survives, stated plainly as a residual rather than silently inherited. The safe direction, also plainly: a non 24 hex id, a compact one line
 // configuration, and any code spelling this parser cannot place still refuse. Named false
 // fails beyond the generated shape, safe direction and not loosened: an innocent nested
 // dictionary inside buildSettings (a second closing line), a list item holding unquoted
@@ -136,10 +227,12 @@ interface ConfigBlock {
 const HEADER = /^\t\t([0-9A-Fa-f]{24}) \/\* (.*?) \*\/ = \{$/;
 const CLOSE = "\t\t};";
 /**
- * The only closing line allowed inside a block: the buildSettings dictionary, at its depth.
- * Three tabs as Xcode writes it, or a space indented dictionary, and trailing space in the
- * comment blanked code, so a complete trailing comment on the closing line is ordinary.
- * A bare or shallow closing stays nonstandard where it stands.
+ * The only closing line allowed inside a block: the buildSettings dictionary. Exactly three
+ * tabs as Xcode writes it, or two or more ordinary spaces, then }; and optional trailing
+ * whitespace in the comment blanked code, so a complete trailing comment on the closing line
+ * is ordinary. No indentation, one space, nonbreaking spaces, two or four tabs, and tabs mixed
+ * with a space stay nonstandard where they stand. This restriction is stated wherever the
+ * indentation rules are claimed, repair15, after repair14 audit B measured it unenumerated.
  */
 const isInnerClose = (line: string): boolean => /^(?:\t\t\t| {2,})\};\s*$/.test(line);
 /**
@@ -147,8 +240,9 @@ const isInnerClose = (line: string): boolean => /^(?:\t\t\t| {2,})\};\s*$/.test(
  * around the equals and the semicolon is free (`isa=XCBuildConfiguration;` reads), and a trailing
  * block or line comment after the semicolon is parsed and stripped (`isa = XCBuildConfiguration;
  * with a cfg comment` reads). Exact string equality here made both shapes invisible, block and orphan
- * alike. Anything naming XCBuildConfiguration that is not this line, in a parsed block, or a
- * section marker is refused by the scans below, so a shape this pattern still misses fails
+ * alike. Anything naming XCBuildConfiguration in decoded comment blanked code that is not this line
+ * in a parsed block is refused by the scans below, the markers being comments, so a shape
+ * this pattern still misses fails
  * closed instead of hiding a configuration.
  */
 const ISA_LINE = /^\s*isa\s*=\s*XCBuildConfiguration\s*;\s*(?:\/\*.*\*\/\s*)?(?:\/\/.*)?$/;
@@ -256,23 +350,44 @@ function unquoted(line: string): string {
 
 /**
  * Old style plist escapes decoded for a scan only, never for an edit: backslash U with four hex
- * digits, and backslash with up to three octal digits. Xcode may decode an escaped isa value or
- * key, so the scans must see the decoded name and refuse a spelling the setting parser cannot
- * place, instead of waving it past as some other word.
+ * digits, backslash with up to three octal digits, the standard control escapes, and a backslash
+ * before any other ordinary character, which decodes to that character. Xcode may decode an
+ * escaped isa value or key, so the scans must see the decoded name and refuse a spelling the
+ * setting parser cannot place, instead of waving it past as some other word. A lowercase u is
+ * no old style plist unicode escape and decodes only to the letter u.
  */
+const ESCAPES: Record<string, string> = {
+  a: "\u0007", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\u000b",
+};
 const decoded = (line: string): string =>
-  line
-    .replace(/\\U([0-9A-Fa-f]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
+  line.replace(/\\(?:U([0-9A-Fa-f]{4})|([0-7]{1,3})|(.))/g, (_, hex, oct, ch) =>
+    hex !== undefined
+      ? String.fromCharCode(parseInt(hex, 16))
+      : oct !== undefined
+        ? String.fromCharCode(parseInt(oct, 8))
+        : (ESCAPES[ch] ?? ch),
+  );
 
 /**
  * A setting line, plain or conditional, quoted or unquoted. Xcode quotes the whole conditional key,
  * as in `"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";`, and a key can carry more than
  * one bracket condition, as in `"KEY[sdk=iphoneos*][config=Release]"`. Both shapes, the unquoted
  * forms of both, and a quoted plain key parse to the same key name here, so the conditional check,
- * the duplicate check, the clearing filters, and the readback all see exactly the same lines.
+ * the duplicate check, the clearing filters, and the readback all see exactly the same lines. The
+ * actual bracket conditions are kept raw, exactly as they stand in the comment blanked code,
+ * so the allowance can demand the one exact generated condition and no whitespace deletion or
+ * comment blanking can manufacture it. Duplicate recognition normalizes separately in
+ * directKey, where varied spellings of one key must still read as a duplicate.
  */
-function keyOf(line: string): { key: string; conditional: boolean; value: string } | null {
+interface SettingLine {
+  key: string;
+  conditional: boolean;
+  /** Each raw bracket condition, in the order written, never whitespace normalized. */
+  conditions: string[];
+  value: string;
+}
+
+function keyOf(line: string): SettingLine | null {
   // A trailing block or line comment after the semicolon is legal old style plist and Xcode writes
   // comments throughout the file, so it is parsed and stripped here. A comment can never make a
   // conditional key or a duplicate invisible.
@@ -282,9 +397,32 @@ function keyOf(line: string): { key: string; conditional: boolean; value: string
     );
   if (!m) return null;
   const value = m[5].trim();
-  return m[1] !== undefined
-    ? { key: m[1], conditional: m[2].length > 0, value }
-    : { key: m[3], conditional: m[4].length > 0, value };
+  const key = m[1] !== undefined ? m[1] : m[3];
+  const brackets = m[1] !== undefined ? m[2] : m[4];
+  const conditions = [...brackets.matchAll(/\[([^\]]*)\]/g)].map((g) => g[1]);
+  return { key, conditional: brackets.length > 0, conditions, value };
+}
+
+/**
+ * The one generated conditional identity form, and no other. Exactly CODE_SIGN_IDENTITY with
+ * raw bracket content exactly sdk=iphoneos*: spaces around tokens, split tokens, tabs, a
+ * nonbreaking space, a form feed, and a comment blanked to spaces inside the condition are all
+ * other conditional watched keys and refuse. An escaped key never parses to this key, an
+ * escaped condition is never that exact raw condition, and the
+ * value must be plain and parseable: one quoted string with no backslash, no dollar, and no
+ * control character, or one unquoted token of ordinary word characters. No dollar at all means
+ * no build setting variable syntax in any spelling, parenthesized, braced, or bare, and a
+ * dollar in a generated identity would refuse in the safe direction. An empty unquoted value,
+ * an unquoted value holding spaces or punctuation this token does not allow, and any escape
+ * refuse the form, so the conditional check then refuses the line. Location is judged where
+ * the block is checked, never here, and a line in this form is removed only after that check
+ * has proved its block eligible.
+ */
+function isGeneratedConditionalIdentity(k: SettingLine | null): boolean {
+  if (!k || k.key !== "CODE_SIGN_IDENTITY") return false;
+  if (k.conditions.length !== 1 || k.conditions[0] !== "sdk=iphoneos*") return false;
+  if (k.value.includes("\\") || k.value.includes("$") || /[\u0000-\u001f\u007f-\u009f]/.test(k.value)) return false;
+  return /^"[^"]*"$/.test(k.value) || /^[A-Za-z0-9_][A-Za-z0-9_.\-+]*$/.test(k.value);
 }
 
 function readSetting(lines: string[], key: string): string | null {
@@ -371,10 +509,13 @@ function parseSection(section: string, codeSection = stripComments(section)): { 
       i = j + 1;
       continue;
     }
-    // An unparsed line inside the section may be blank or the begin marker, and nothing that
-    // names a configuration or a watched key. A configuration the header scan cannot place, an
-    // isa line in a spelling the pattern refuses, and a stray watched setting floating in the
-    // section outside any parsed block all count here and fail the run, never survive quietly.
+    // An unparsed line inside the section may be blank, the begin marker, or part of a plain
+    // root, ownership, or ordinary entry the whole plist parse places in a proof run,
+    // because the markers are comments and only configuration blocks are forced into the
+    // section. What it may not do is name XCBuildConfiguration or a watched key in comment
+    // blanked code: a configuration the header scan cannot place, an isa line in a spelling
+    // the pattern refuses, a stray watched setting, and a quoted watched or class word on
+    // such a line all count here and fail the run, never survive quietly.
     if (decoded(code[i]).includes("XCBuildConfiguration") || namesWatched(decoded(code[i]))) {
       orphans += 1;
     }
@@ -510,16 +651,64 @@ const linesAt = (block: ConfigBlock, at: number[]): string[] => at.map((i) => bl
 const startsWithKey = (line: string, key: string): boolean =>
   new RegExp(`^\\s*(?:"${key}"|${key})(?![A-Za-z0-9_])`).test(line);
 
+
+/**
+ * The sensitive key a direct line names only through an escape in its key, or null. The key
+ * region alone is read, quoted or unquoted, so an ordinary quoted value holding a watched word
+ * or an escape identifies nothing, while a quoted CODE backslash underscore SIGN_STYLE, an
+ * escaped bundle key, name, base reference, dictionary, or isa key is the key it decodes to
+ * and fails closed instead of surviving as some other word.
+ */
+function escapedSensitiveKey(line: string): string | null {
+  const t = line.trimStart();
+  let raw: string | null = null;
+  if (t.startsWith('"')) {
+    const m = /^"((?:[^"\\]|\\.)*)"\s*=/.exec(t);
+    raw = m ? m[1] : null;
+  } else {
+    const m = /^([A-Za-z_\\][A-Za-z0-9_.\-\\]*(?:\[[^\]]*\])*)\s*=/.exec(t);
+    raw = m ? m[1] : null;
+  }
+  if (raw === null || !raw.includes("\\")) return null;
+  const base = decoded(raw).split("[")[0].trim();
+  return WATCHED.has(base) || ["name", "baseConfigurationReference", "buildSettings", "isa"].includes(base)
+    ? base
+    : null;
+}
+
+/** Which bundle id the run requested, and whether the generated identity may still stand. */
+interface CheckContext {
+  bundleId: string;
+  /**
+   * True only before the edit, while the one recognized generated conditional identity may
+   * still stand in an eligible block. Every later check, the readback included, runs with it
+   * false, so no conditional watched key of any form may survive the edit.
+   */
+  allowGeneratedIdentity: boolean;
+  /** Configuration ids proved project level from PBXProject ownership, when that proof was needed. */
+  projectConfigIds?: ReadonlySet<string>;
+}
+
 /**
  * Every structural and watched key check for one block, run before the edit and again in full on
  * the edited text. Watched identity, switch, and signing lines stand only as direct, parseable,
- * unconditioned, unduplicated lines inside the dictionary; outside or nested, conditional,
- * duplicated, or unparseable, they refuse. Name and the base configuration reference are direct
- * outside lines only, so the same words as a build setting inside identify and count nothing.
- * A line this parser cannot place, bare prose and a stray comment closer included, refuses.
+ * unduplicated lines inside the dictionary, unconditioned apart from the one recognized
+ * generated conditional identity before the edit in an eligible Debug or Release block;
+ * outside or nested, otherwise conditional, duplicated, or unparseable, they refuse. Name and
+ * the base configuration reference are direct outside lines only, so the same words as a build
+ * setting inside identify and count nothing. A line this parser cannot place, bare prose and a
+ * stray comment closer included, refuses.
  */
-function checkBlock(block: ConfigBlock): BlockShape {
+function checkBlock(block: ConfigBlock, check?: CheckContext): BlockShape {
   const shape = shapeOf(block);
+  for (const i of [...shape.inside, ...shape.outside, ...shape.nested]) {
+    const escaped = escapedSensitiveKey(block.codeLines[i]);
+    if (escaped) {
+      throw new Error(
+        `configuration ${block.label} carries an escaped ${escaped} key this parser cannot parse; refusing to edit`,
+      );
+    }
+  }
   for (const i of shape.nested) {
     const named = namesWatched(decoded(block.codeLines[i]));
     if (named) {
@@ -549,6 +738,23 @@ function checkBlock(block: ConfigBlock): BlockShape {
       throw new Error(`configuration ${block.label} carries a line this parser cannot place: ${JSON.stringify(block.lines[i].trim())}; refusing to edit`);
     }
   }
+  // Location for the one generated form, read from the parsed dictionary and the direct name
+  // line outside it. The name must stand as that explicit line: the header label is a comment,
+  // so a block with no name line is an ambiguous location for this allowance however its
+  // comment reads, and a generated configuration always carries its name. A duplicated or
+  // escaped bundle id or name is refused by the checks after this loop whatever this read
+  // says, an empty bundle id is a foreign bundle and never no bundle, no bundle without the
+  // PBXProject ownership proof is no project level configuration at all, and no context at all
+  // means nothing is eligible.
+  const blockName = readSetting(linesAt(block, shape.outside), "name");
+  const blockBundle = readSetting(linesAt(block, shape.inside), "PRODUCT_BUNDLE_IDENTIFIER");
+  const eligible =
+    check !== undefined &&
+    check.allowGeneratedIdentity &&
+    (blockName === "Debug" || blockName === "Release") &&
+    (blockBundle === check.bundleId ||
+      (blockBundle === null && (check.projectConfigIds?.has(block.id) ?? false)));
+  let generatedIdentities = 0;
   for (const i of shape.inside) {
     const code = block.codeLines[i];
     const k = keyOf(code);
@@ -560,9 +766,17 @@ function checkBlock(block: ConfigBlock): BlockShape {
         );
       }
     } else if (WATCHED.has(k.key) && k.conditional) {
-      throw new Error(
-        `configuration ${block.label} carries a conditional ${GUARDED.has(k.key) ? "signing key" : "identity or signing switch key"} ${k.key}[...]; refusing to edit`,
-      );
+      if (!(eligible && isGeneratedConditionalIdentity(k))) {
+        throw new Error(
+          `configuration ${block.label} carries a conditional ${GUARDED.has(k.key) ? "signing key" : "identity or signing switch key"} ${k.key}[...] that is not the one generated sdk=iphoneos* identity in an eligible Debug or Release app or project level configuration; refusing to edit`,
+        );
+      }
+      generatedIdentities += 1;
+      if (generatedIdentities > 1) {
+        throw new Error(
+          `configuration ${block.label} has the generated conditional CODE_SIGN_IDENTITY[sdk=iphoneos*] more than once; refusing to guess which one wins`,
+        );
+      }
     }
     if (!directPlaceable(code)) {
       throw new Error(`configuration ${block.label} carries a line this parser cannot place: ${JSON.stringify(block.lines[i].trim())}; refusing to edit`);
@@ -615,13 +829,22 @@ function checkBlock(block: ConfigBlock): BlockShape {
 function checkedBlocks(
   blocks: ConfigBlock[],
   bundleId: string,
+  allowGeneratedIdentity = false,
+  projectConfigIds?: ReadonlySet<string>,
 ): { shapes: Map<ConfigBlock, BlockShape>; app: ConfigBlock[] } {
-  const shapes = new Map(blocks.map((block) => [block, checkBlock(block)]));
+  const shapes = new Map(
+    blocks.map((block) => [block, checkBlock(block, { bundleId, allowGeneratedIdentity, projectConfigIds })]),
+  );
   const inside = (b: ConfigBlock) => linesAt(b, shapes.get(b)!.inside);
   const outside = (b: ConfigBlock) => linesAt(b, shapes.get(b)!.outside);
   const app = blocks.filter((b) => readSetting(inside(b), "PRODUCT_BUNDLE_IDENTIFIER") === bundleId);
   if (app.length === 0) throw new Error(`no build configuration carries ${bundleId}`);
-  const names = app.map((b) => readSetting(outside(b), "name") ?? b.label).sort();
+  // In a proof run the explicit name lines the proof validated are the only names, never
+  // the header comment. Without a proof nothing here claims ownership, and the older
+  // bundle only identification keeps its header label fallback for a block with no name line.
+  const names = app
+    .map((b) => readSetting(outside(b), "name") ?? (projectConfigIds ? "" : b.label))
+    .sort();
   if (app.length !== 2 || names[0] !== "Debug" || names[1] !== "Release") {
     throw new Error(
       `the app configurations are not exactly one Debug and one Release (found ${app.length}: ${names.join(", ")})`,
@@ -638,6 +861,569 @@ function checkedBlocks(
     }
   }
   return { shapes, app };
+}
+
+
+/**
+ * Project level ownership, proved from the whole pbxproj, only when a no bundle Debug or
+ * Release block carries the one generated conditional identity and that allowance is needed.
+ * No bundle alone proves nothing: a test shaped block with TEST_HOST, a SKIP_INSTALL block,
+ * and three stray no bundle Debug blocks are all no bundle.
+ *
+ * Repair12 replaces the repair11 line scan, which both blind audits showed could be walked
+ * past: it blanked quoted strings, read only two tab multiline objects, and never read the
+ * XCBuildConfiguration section at all, so quoted, escaped, compact, space indented, nested,
+ * stray, duplicated, and in section ownership stood invisible to repair11 beside the one parsed proof.
+ * Sections in a pbxproj are only comments, so no section can hide an object here. When the
+ * proof is needed the whole comment blanked file is parsed as the old style plist it is,
+ * every dictionary, list, key, and string, with old style plist escapes decoded for every
+ * key and string and a key stated twice in any one dictionary refused in any spelling. Any
+ * text that parse cannot place, trailing text and spaced data included, fails closed.
+ * Quoted strings are read in context here, never blanked: a shell script value, a product
+ * type, a URL, and a note naming PBXProject, XCConfigurationList, rootObject, targets, or
+ * buildConfigurationList stay ordinary values, while the same words as a key or as an isa
+ * value are structure and are judged as structure, the stated scan exceptions aside, in the safe
+ * direction: XCBuildConfiguration in decoded comment blanked code on any line but a parsed configuration
+ * block isa line refuses, a line inside the configuration section but outside a parsed block
+ * naming a watched key refuses, and spaced old style plist data refuses in the whole parse. Only
+ * configuration blocks are forced into the one section. Section markers are comments, so in a
+ * proof run a plain top level rootObject, or a plain PBXProject, native, aggregate, or legacy
+ * target, XCConfigurationList, or ordinary object standing between those markers as a direct
+ * entry where the whole plist places it, is judged under the same graph and line rules as the
+ * same entry elsewhere, the scan exceptions just stated aside; its section position alone
+ * neither hides it nor refuses it, and no unambiguous placement is false failed for standing
+ * there. A duplicate, sharing, compact, quoted, escaped, conditional, nested, or stray ownership
+ * object or key between the markers is still an object or key in code and fails under those same
+ * rules. Comments are already blanked, so a commented object is no object and supplies no proof.
+ *
+ * Repair13 closes the two links both repair12 audits executed and the ownership probes
+ * beside them. Repair12 never read rootObject, so its one PBXProject could be an orphan
+ * while the file named a target, a group, a list, a configuration, a missing id, or nothing
+ * as its root, and it protected only the project list against sharing, so two targets could
+ * share the app list or any other list and the signed configurations were then not the app
+ * target alone. An unowned app configuration, an unreferenced list, a project with no
+ * targets, and a target absent from the project targets list were accepted probes in the
+ * same graph. All of those are closed below, because a realistic generated project allows
+ * it: one plain root, each list named by one buildConfigurationList, each configuration owned once, and the
+ * targets list naming exactly its targets.
+ *
+ * Every entry of the one objects dictionary must then be an object this parser can place: a
+ * plain unquoted unescaped 24 hex id, stated once, holding a dictionary with exactly one
+ * plain isa key and plain isa value. Compact build files and file references, groups, shell
+ * script phases, package references and product dependencies, and other realistic generated
+ * objects read as the ordinary objects they are, and their ids still count, so a compact or
+ * quoted object reusing a configuration, project, or list id is a duplicate, never invisible.
+ * The isa, buildConfigurationList, buildConfigurations, and targets keys may stand only as
+ * direct entries of an object, and rootObject only as a direct top level entry, so a
+ * conditional or space padded spelling, a nested spelling inside attributes or classes, a
+ * stray key in the objects dictionary or at the top, and a list item dictionary carrying one
+ * each fail closed. buildConfigurationList stands only on the PBXProject or a native,
+ * aggregate, or legacy target, buildConfigurations only on an XCConfigurationList, targets
+ * only on the PBXProject, and the XCBuildConfiguration objects in the whole file must be
+ * exactly the configuration blocks the section parser parsed, so no configuration hides
+ * anywhere either.
+ *
+ * Ownership ids and keys must stand plain, unquoted and unescaped. Repair15 states the
+ * indentation width repair14 audit B measured, the buildSettings closing included, instead of
+ * false failing unambiguous placement or whitespace. Indentation restrictions are exactly these,
+ * no wider than the parser. Every run: a configuration block header, exactly two tabs; its
+ * closing, exactly two tabs and }; with nothing else on the comment blanked line, so trailing
+ * whitespace or a trailing comment there refuses; and its one buildSettings closing, exactly
+ * three tabs or two or more ordinary spaces and };, with optional trailing whitespace in the
+ * comment blanked code, a complete trailing comment blanked to spaces included, so no
+ * indentation, one space, nonbreaking spaces, two or four tabs, and tabs mixed with a space
+ * there refuse. A proof run only, in addition: the rootObject line, one tab; the header and
+ * object closing of an ownership object, meaning an object that is a PBXProject, an
+ * XCConfigurationList, or a native, aggregate, or legacy target, or that carries a direct
+ * buildConfigurationList, buildConfigurations, or targets entry, two tabs; that object's isa
+ * line, three tabs; the buildConfigurationList line of the project and of each target, the
+ * PBXProject targets opening, and each XCConfigurationList buildConfigurations opening, three
+ * tabs. A configuration isa line, its buildSettings opening, and every other configuration body
+ * line but the buildSettings closing, and a targets or buildConfigurations item line holding one
+ * plain id alone and its list closing line, may carry any leading whitespace or none, spaces,
+ * tabs, and a nonbreaking space included. No other line has an indentation restriction in this
+ * parser, though its token, shape, scan, and graph rules still apply. A quoted, escaped, or
+ * compact ownership id or key, and a restricted line above in any other indentation, fails
+ * closed whether it is the only proof or stands beside a plain one, and a real generated shape
+ * this refuses is parser shape to state with the real line in hand, not a bad project.
+ *
+ * Repair14 also proved the names, kept here, that make a list entry the Debug or the Release, the link
+ * repair13 audit B executed: every configuration in every list carries exactly one explicit
+ * nonempty direct name line outside its buildSettings, never its header comment, the value
+ * unescaped in ordinary, unicode, and octal spelling alike and free of C0, delete, C1, and invisible format
+ * characters and of surrounding whitespace, a quoted plain name and the same name unquoted
+ * read as one name, and names unique within each list. A second no bundle, foreign, or
+ * TEST_HOST Debug or Release in the app list, a duplicate in a package or the project list,
+ * an unnamed or empty named configuration anywhere, and an app configuration named by
+ * comment alone each fail closed. The app Debug and Release are taken from those explicit
+ * lines alone in a proof run, the readback included. A uniquely named extra configuration,
+ * a Beta included, a list with no Release, and lists that do not mirror each other are not
+ * refused.
+ *
+ * The proof then is exactly one PBXProject named by that rootObject, its one
+ * buildConfigurationList reference, every XCConfigurationList named by exactly one
+ * buildConfigurationList, the project's or one target's, and no list shared that way (an
+ * arbitrary or dependency reference to a list id is outside that count), every target
+ * carrying its own list, every list whole, every configuration owned exactly once with none
+ * unowned or unanswered and named as above, the app Debug and Release in the same list under
+ * exactly one PBXNativeTarget, the project targets list naming exactly the native,
+ * aggregate, and legacy target objects with no duplicate, unanswered, or non target id, and
+ * a project configuration carrying a bundle id refused. That is the whole claim: mainGroup,
+ * phases, file references, dependencies, arbitrary references to a list id, package
+ * references beyond their objects counting, productType, target names and product
+ * references, configuration mirroring across lists, defaultConfigurationName, archive and
+ * object versions, extra top level keys, and an unknown ordinary isa are not proved here. A project needing no no bundle
+ * conditional never runs this, so an ordinary project without these objects in a fixture is
+ * not made to fail for lacking a proof nothing asked for.
+ */
+function provedProjectConfigIds(
+  wholeCode: string,
+  blocks: ConfigBlock[],
+  bundleId: string,
+): ReadonlySet<string> | undefined {
+  const shapes = new Map(blocks.map((block) => [block, shapeOf(block)]));
+  const needed = blocks.some((block) => {
+    const shape = shapes.get(block)!;
+    const name = readSetting(linesAt(block, shape.outside), "name");
+    return (
+      (name === "Debug" || name === "Release") &&
+      readSetting(linesAt(block, shape.inside), "PRODUCT_BUNDLE_IDENTIFIER") === null &&
+      shape.inside.some((i) => isGeneratedConditionalIdentity(keyOf(block.codeLines[i])))
+    );
+  });
+  if (!needed) return undefined;
+  function fail(why: string): never {
+    throw new Error(
+      `a no bundle conditional CODE_SIGN_IDENTITY needs project level ownership this parser cannot prove: ${why}; refusing to edit`,
+    );
+  }
+
+  // The whole file as an old style plist. Strings keep their raw spelling, their decoded
+  // value, whether they were quoted, and their line, so context and shape can both be judged
+  // after the parse instead of guessed from a line scan.
+  interface PStr { kind: "string"; value: string; raw: string; quoted: boolean; line: number }
+  interface PEntry { key: PStr; value: PNode }
+  type PNode =
+    | PStr
+    | { kind: "dict"; entries: PEntry[]; line: number; endLine: number }
+    | { kind: "list"; items: PNode[]; line: number; endLine: number };
+  const src = wholeCode;
+  const codeLines = src.split("\n");
+  const lineStarts = [0];
+  for (let i = 0; i < src.length; i++) if (src[i] === "\n") lineStarts.push(i + 1);
+  const lineOf = (at: number): number => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= at) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  let pos = 0;
+  const skip = () => {
+    while (pos < src.length && /\s/.test(src[pos])) pos += 1;
+  };
+  const expect = (ch: string) => {
+    skip();
+    if (src[pos] !== ch) fail(`the project file holds text this parser cannot place at line ${lineOf(pos) + 1}`);
+    pos += 1;
+  };
+  function parseString(): PStr {
+    skip();
+    const from = pos;
+    if (src[pos] === '"') {
+      pos += 1;
+      while (pos < src.length && src[pos] !== '"') pos += src[pos] === "\\" ? 2 : 1;
+      if (pos >= src.length) fail("the project file holds an unterminated quoted string");
+      const raw = src.slice(from + 1, pos);
+      pos += 1;
+      return { kind: "string", value: decoded(raw), raw, quoted: true, line: lineOf(from) };
+    }
+    // One unquoted atom. A bracket condition rides with its key, a dollar variable with its
+    // parentheses or braces, and an escape with the character it escapes, so an unquoted
+    // conditional key and an unquoted search path read whole. Anything else ends at the
+    // punctuation that ends it in the format.
+    while (pos < src.length) {
+      const ch = src[pos];
+      if (ch === "[") {
+        const end = src.indexOf("]", pos);
+        if (end < 0 || src.slice(pos, end).includes("\n")) fail("the project file holds an unterminated bracket condition");
+        pos = end + 1;
+      } else if (ch === "$" && (src[pos + 1] === "(" || src[pos + 1] === "{")) {
+        const open = src[pos + 1];
+        const close = open === "(" ? ")" : "}";
+        let depth = 0;
+        pos += 1;
+        for (; pos < src.length; pos++) {
+          if (src[pos] === open) depth += 1;
+          if (src[pos] === close && (depth -= 1) === 0) {
+            pos += 1;
+            break;
+          }
+        }
+        if (depth !== 0) fail("the project file holds an unterminated build setting variable");
+      } else if (ch === "\\") pos += 2;
+      else if (/\s/.test(ch) || ';,{}()="'.includes(ch)) break;
+      else pos += 1;
+    }
+    if (pos === from) fail(`the project file holds text this parser cannot place at line ${lineOf(pos) + 1}`);
+    const raw = src.slice(from, pos);
+    return { kind: "string", value: decoded(raw), raw, quoted: false, line: lineOf(from) };
+  }
+  function parseValue(): PNode {
+    skip();
+    const from = pos;
+    if (src[pos] === "{") {
+      pos += 1;
+      const entries: PEntry[] = [];
+      const seen = new Set<string>();
+      for (;;) {
+        skip();
+        if (src[pos] === "}") {
+          const endLine = lineOf(pos);
+          pos += 1;
+          return { kind: "dict", entries, line: lineOf(from), endLine };
+        }
+        if (pos >= src.length) fail("the project file holds an unterminated dictionary");
+        const key = parseString();
+        if (seen.has(key.value)) fail(`the key ${key.value} appears more than once in one dictionary, in any spelling`);
+        seen.add(key.value);
+        expect("=");
+        const value = parseValue();
+        expect(";");
+        entries.push({ key, value });
+      }
+    }
+    if (src[pos] === "(") {
+      pos += 1;
+      const items: PNode[] = [];
+      for (;;) {
+        skip();
+        if (src[pos] === ")") {
+          const endLine = lineOf(pos);
+          pos += 1;
+          return { kind: "list", items, line: lineOf(from), endLine };
+        }
+        if (pos >= src.length) fail("the project file holds an unterminated list");
+        items.push(parseValue());
+        skip();
+        if (src[pos] === ",") pos += 1;
+        else if (src[pos] !== ")") fail(`the project file holds a list line this parser cannot place at line ${lineOf(pos) + 1}`);
+      }
+    }
+    return parseString();
+  }
+  const top = parseValue();
+  skip();
+  if (pos < src.length) fail("the project file holds trailing text this parser cannot place");
+  if (top.kind !== "dict") fail("the project file is not one dictionary");
+  const plain = (s: PStr): boolean => !s.quoted && !s.raw.includes("\\");
+  const plainId = (s: PStr): boolean => plain(s) && /^[0-9A-Fa-f]{24}$/.test(s.value);
+  const objectsEntry = top.entries.find((e) => e.key.value === "objects");
+  if (!objectsEntry || !plain(objectsEntry.key) || objectsEntry.value.kind !== "dict") {
+    fail("the project file holds no plain objects dictionary");
+  }
+  const objectEntries = objectsEntry.value.entries;
+
+  // Structure keys in context, wherever they stand in the whole file. The isa and ownership
+  // keys are structure only as direct entries of an object and rootObject only as a direct
+  // top level entry; the same words inside a quoted value never reach this walk as keys at
+  // all, and a conditional, space padded, nested, stray, or misplaced key refuses. A key
+  // twice in any one dictionary already refused in the parse, in any spelling, so a
+  // duplicated rootObject or targets key can stand nowhere either.
+  const direct = new Set<PEntry>(
+    objectEntries.flatMap((e) => (e.value.kind === "dict" ? e.value.entries : [])),
+  );
+  const topLevel = new Set<PEntry>(top.entries);
+  const walk = (node: PNode): void => {
+    if (node.kind === "list") node.items.forEach(walk);
+    if (node.kind !== "dict") return;
+    for (const entry of node.entries) {
+      const base = entry.key.value.trim().split("[")[0].trim();
+      if (
+        ["isa", "buildConfigurationList", "buildConfigurations", "targets"].includes(base) &&
+        (entry.key.value !== base || !direct.has(entry))
+      ) {
+        fail(`a ${base} key stands conditional, nested, or stray, not as a direct entry of an object`);
+      }
+      if (base === "rootObject" && (entry.key.value !== base || !topLevel.has(entry))) {
+        fail("a rootObject key stands conditional, nested, or stray, not as a direct top level entry");
+      }
+      walk(entry.value);
+    }
+  };
+  walk(top);
+
+  interface Obj {
+    id: string;
+    isa: string;
+    entries: Map<string, PEntry>;
+    dict: Extract<PNode, { kind: "dict" }>;
+  }
+  const objects: Obj[] = [];
+  for (const entry of objectEntries) {
+    if (!plainId(entry.key)) {
+      fail(`an object id is quoted, escaped, or no plain 24 hex id: ${JSON.stringify(entry.key.value)}`);
+    }
+    if (entry.value.kind !== "dict") fail(`object ${entry.key.value} holds no dictionary this parser can place`);
+    const entries = new Map(entry.value.entries.map((e) => [e.key.value, e]));
+    const isa = entries.get("isa");
+    if (!isa || !plain(isa.key) || isa.value.kind !== "string" || !plain(isa.value)) {
+      fail(`object ${entry.key.value} holds no one plain isa key and plain isa value, a quoted or escaped spelling included`);
+    }
+    objects.push({ id: entry.key.value, isa: isa.value.value, entries, dict: entry.value });
+  }
+  const byObjectId = new Map(objects.map((o) => [o.id, o]));
+  // No configuration hides anywhere in the file: the configuration objects the whole parse
+  // found are exactly the blocks the section parser parsed and will edit.
+  const configIds = objects.filter((o) => o.isa === "XCBuildConfiguration").map((o) => o.id).sort();
+  if (configIds.join() !== blocks.map((b) => b.id).sort().join()) {
+    fail("the XCBuildConfiguration objects in the whole file are not exactly the parsed configuration blocks");
+  }
+
+  // The tab required header, object closing, and isa lines for every object ownership
+  // touches, so a quoted, escaped,
+  // compact spelling, or a tab required line in other indentation, fails closed beside a
+  // plain proof as surely as alone. List items and list closings are not tab required lines.
+  const canonical = (o: Obj): void => {
+    if (!new RegExp(`^\\t\\t${o.id}\\s+=\\s*\\{\\s*$`).test(codeLines[o.dict.line])) {
+      fail(`ownership object ${o.id} is compact, space indented, or no plain multiline generated object`);
+    }
+    if (!/^\t\t\};\s*$/.test(codeLines[o.dict.endLine])) {
+      fail(`ownership object ${o.id} does not close as a plain multiline generated object`);
+    }
+    const isa = o.entries.get("isa")!;
+    if (!new RegExp(`^\\t\\t\\tisa\\s*=\\s*${o.isa}\\s*;\\s*$`).test(codeLines[isa.key.line])) {
+      fail(`ownership object ${o.id} carries no plain direct isa line`);
+    }
+  };
+  // The target classes a realistic generated project carries a configuration list on. A
+  // package product dependency, a target dependency, and a container or reference proxy are
+  // ordinary objects with no list of their own and stand in no targets list.
+  const TARGET_ISAS = ["PBXNativeTarget", "PBXAggregateTarget", "PBXLegacyTarget"];
+  const refs = new Map<Obj, string>();
+  for (const o of objects) {
+    const ref = o.entries.get("buildConfigurationList");
+    const contents = o.entries.get("buildConfigurations");
+    const named = o.entries.get("targets");
+    if (
+      o.isa === "PBXProject" || o.isa === "XCConfigurationList" || TARGET_ISAS.includes(o.isa) ||
+      ref || contents || named
+    ) canonical(o);
+    if (ref) {
+      if (o.isa !== "PBXProject" && !TARGET_ISAS.includes(o.isa)) {
+        fail(`object ${o.id} names buildConfigurationList and is no project or target`);
+      }
+      if (!plain(ref.key) || ref.value.kind !== "string" || !plainId(ref.value)) {
+        fail(`object ${o.id} carries a buildConfigurationList that is quoted, escaped, or no plain id`);
+      }
+      if (!new RegExp(`^\\t\\t\\tbuildConfigurationList\\s*=\\s*${ref.value.value}\\s*;\\s*$`).test(codeLines[ref.key.line])) {
+        fail(`object ${o.id} carries no plain direct buildConfigurationList line`);
+      }
+      if (byObjectId.get(ref.value.value)?.isa !== "XCConfigurationList") {
+        fail(`buildConfigurationList ${ref.value.value} is answered by no XCConfigurationList`);
+      }
+      refs.set(o, ref.value.value);
+    }
+    if (contents && o.isa !== "XCConfigurationList") {
+      fail(`object ${o.id} names buildConfigurations and is no configuration list`);
+    }
+    if (named && o.isa !== "PBXProject") {
+      fail(`object ${o.id} names targets and is no PBXProject`);
+    }
+  }
+  const projects = objects.filter((o) => o.isa === "PBXProject");
+  if (projects.length !== 1) fail(`the project holds ${projects.length} PBXProject objects, not exactly one`);
+  const project = projects[0];
+
+  // The file's own statement of which object is the project. Exactly one plain top level
+  // rootObject, the one tab line Xcode writes with its comment already blanked, holding one
+  // plain 24 hex id, and that id is the one PBXProject above, letter for letter. Missing,
+  // a target, a group, a list, a configuration, a nonexistent or short id, a quoted or
+  // escaped key or value, a list, and a dictionary each refuse here; a duplicated,
+  // conditional, nested, or stray rootObject refused in the parse and the walk above.
+  const roots = top.entries.filter((e) => e.key.value === "rootObject");
+  if (roots.length !== 1) fail(`the project file holds ${roots.length} top level rootObject entries, not exactly one`);
+  const root = roots[0];
+  if (!plain(root.key) || root.value.kind !== "string" || !plainId(root.value)) {
+    fail("the rootObject is quoted, escaped, a list, a dictionary, or no plain 24 hex id");
+  }
+  if (!new RegExp(`^\\trootObject\\s*=\\s*${root.value.value}\\s*;\\s*$`).test(codeLines[root.key.line])) {
+    fail("the rootObject stands in no plain one tab generated line");
+  }
+  if (root.value.value !== project.id) {
+    fail(`the rootObject names ${root.value.value}, not the one PBXProject ${project.id}`);
+  }
+
+  const lists = objects.filter((o) => o.isa === "XCConfigurationList");
+  if (lists.length === 0) fail("the project holds no XCConfigurationList object");
+  const projectListId = refs.get(project);
+  if (!projectListId) fail("the PBXProject carries no buildConfigurationList");
+  // No list shared and none unreferenced, the project list in the same rule as every other:
+  // the project and each target carry exactly one reference, already proved answered by a
+  // list, and each list is named by exactly one buildConfigurationList (arbitrary
+  // references to a list id are outside that count), so two targets on the app list, a native
+  // and an aggregate on one list, a shared package list, a target with no list, and an
+  // unreferenced extra list each fail closed.
+  const targets = objects.filter((o) => TARGET_ISAS.includes(o.isa));
+  for (const o of targets) {
+    if (!refs.has(o)) fail(`target ${o.id} carries no buildConfigurationList`);
+  }
+  const listOwner = new Map<string, Obj>();
+  for (const [o, id] of refs) {
+    if (listOwner.has(id)) fail(`configuration list ${id} is referenced by more than one object`);
+    listOwner.set(id, o);
+  }
+  for (const o of lists) {
+    if (!listOwner.has(o.id)) fail(`configuration list ${o.id} is referenced by no project or target`);
+  }
+
+  // The project targets list, under the same rule as a configuration list: a three tab
+  // opening, then item and list closing lines in any leading whitespace or none,
+  // one plain multiline list of plain ids one to a line, no id twice, every id answered by a
+  // native, aggregate, or legacy target, and every such target object named, so a project
+  // with no targets, an empty, compact, quoted, or escaped list, a group, list, project, or
+  // missing id in it, and a target absent from it each fail closed.
+  const named = project.entries.get("targets");
+  if (!named || !plain(named.key) || named.value.kind !== "list") {
+    fail("the PBXProject does not hold exactly one plain targets list, a quoted or escaped spelling included");
+  }
+  if (!/^\t\t\ttargets\s*=\s*\(\s*$/.test(codeLines[named.key.line])) {
+    fail("the PBXProject carries no plain multiline targets opening");
+  }
+  if (!/^\s*\);\s*$/.test(codeLines[named.value.endLine]) || named.value.items.length === 0) {
+    fail("the PBXProject targets list is compact, unterminated, or empty");
+  }
+  const targetIds: string[] = [];
+  for (const item of named.value.items) {
+    if (item.kind !== "string" || !plainId(item) || !new RegExp(`^\\s*${item.value}\\s*,\\s*$`).test(codeLines[item.line])) {
+      fail("the PBXProject targets list carries a line this parser cannot place, a quoted, escaped, or compact id included");
+    }
+    if (targetIds.includes(item.value)) fail(`target ${item.value} is named more than once in the project targets list`);
+    if (!TARGET_ISAS.includes(byObjectId.get(item.value)?.isa ?? "")) {
+      fail(`the project targets list names ${item.value}, which no native, aggregate, or legacy target answers`);
+    }
+    targetIds.push(item.value);
+  }
+  for (const o of targets) {
+    if (!targetIds.includes(o.id)) fail(`target ${o.id} stands absent from the project targets list`);
+  }
+
+  // Every configuration list whole: one plain buildConfigurations list of plain ids one to a
+  // line, no id twice, no id in two lists, and every id answered by a parsed configuration.
+  const byId = new Map(blocks.map((b) => [b.id, b]));
+  const owned = new Map<string, string>();
+  let projectIds: string[] = [];
+  const listIds = new Map<string, string[]>();
+  for (const o of lists) {
+    const contents = o.entries.get("buildConfigurations");
+    if (!contents || !plain(contents.key) || contents.value.kind !== "list") {
+      fail(`configuration list ${o.id} does not hold exactly one plain buildConfigurations list, a quoted or escaped spelling included`);
+    }
+    if (!/^\t\t\tbuildConfigurations\s*=\s*\(\s*$/.test(codeLines[contents.key.line])) {
+      fail(`configuration list ${o.id} carries no plain multiline buildConfigurations opening`);
+    }
+    if (!/^\s*\);\s*$/.test(codeLines[contents.value.endLine]) || contents.value.items.length === 0) {
+      fail(`configuration list ${o.id} is compact, unterminated, or empty`);
+    }
+    const ids: string[] = [];
+    for (const item of contents.value.items) {
+      if (item.kind !== "string" || !plainId(item) || !new RegExp(`^\\s*${item.value}\\s*,\\s*$`).test(codeLines[item.line])) {
+        fail(`configuration list ${o.id} carries a line this parser cannot place, a quoted, escaped, or compact id included`);
+      }
+      ids.push(item.value);
+    }
+    for (const id of ids) {
+      if (owned.has(id)) fail(`configuration ${id} is owned more than once`);
+      if (!byId.has(id)) fail(`configuration list ${o.id} names ${id}, which no parsed configuration answers`);
+      owned.set(id, o.id);
+    }
+    listIds.set(o.id, ids);
+    if (o.id === projectListId) projectIds = ids;
+  }
+  // Every configuration owned, not only every listed id answered: an app configuration in no
+  // list, a stray no bundle block, and an orphan package or test configuration each refuse.
+  for (const block of blocks) {
+    if (!owned.has(block.id)) fail(`configuration ${block.id} is owned by no configuration list`);
+  }
+  // The names that make a list entry the Debug or the Release, every list, not the project
+  // list raw alone. Exactly one direct name line outside the buildSettings dictionary, in
+  // any key spelling this parser can see, so a conditional, space padded, or escaped name
+  // key counts here and then refuses instead of standing invisible, and the header comment
+  // is no name at all. The value is one nonempty plain name: no escape in ordinary, unicode,
+  // or octal spelling, so no escaped spelling can duplicate Debug unseen, no C0, delete, C1,
+  // or invisible format character, no surrounding whitespace, and no list, dictionary, data,
+  // or bare prose. A quoted plain name and the same name unquoted are the same name, and
+  // names are unique within each list, so a second no bundle, foreign, or TEST_HOST Debug
+  // or Release in the app list, a duplicate package or project name, and an unnamed or
+  // empty named configuration anywhere each fail closed. A name build setting inside the
+  // dictionary identifies nothing, exactly as in the block checks.
+  const explicitName = (block: ConfigBlock): string => {
+    const shape = shapes.get(block)!;
+    const found = shape.outside.filter((i) => {
+      const code = block.codeLines[i];
+      const key = directKey(code);
+      return escapedSensitiveKey(code) === "name" ||
+        (key !== null && key.trim().split("[")[0].trim() === "name");
+    });
+    if (found.length !== 1) {
+      fail(`configuration ${block.id} carries ${found.length} explicit direct name lines, not exactly one, and its header comment is no name`);
+    }
+    const k = keyOf(block.codeLines[found[0]]);
+    if (!k || k.key !== "name" || k.conditional) {
+      fail(`configuration ${block.id} carries a name line this parser cannot place, a conditional, space padded, or escaped key included`);
+    }
+    if (k.value.includes("\\") || /[\u0000-\u001f\u007f-\u009f\p{Cf}]/u.test(k.value)) {
+      fail(`configuration ${block.id} carries an escaped or control character name value; refusing to compare it raw`);
+    }
+    const name = /^"[^"]*"$/.test(k.value)
+      ? k.value.slice(1, -1)
+      : /^[A-Za-z0-9_][A-Za-z0-9_.\-+]*$/.test(k.value) ? k.value : null;
+    if (!name || name !== name.trim()) {
+      fail(`configuration ${block.id} carries no one nonempty plain configuration name`);
+    }
+    return name;
+  };
+  const configNames = new Map<string, string>();
+  for (const o of lists) {
+    const seen = new Set<string>();
+    for (const id of listIds.get(o.id)!) {
+      const name = explicitName(byId.get(id)!);
+      if (seen.has(name)) fail(`configuration list ${o.id} holds more than one ${name} configuration`);
+      seen.add(name);
+      configNames.set(id, name);
+    }
+  }
+  // The signed configurations are one native target's alone: exactly the app Debug and
+  // Release the block checks will identify by bundle id, in the same list, and that list
+  // named, by exactly one buildConfigurationList as proved above, by a PBXNativeTarget the
+  // targets list names.
+  // An app split across two lists, an app list under the project, an aggregate, or a legacy
+  // target, and a third app configuration each fail closed before any edit.
+  const appBlocks = blocks.filter(
+    (b) => readSetting(linesAt(b, shapes.get(b)!.inside), "PRODUCT_BUNDLE_IDENTIFIER") === bundleId,
+  );
+  const appNames = appBlocks.map((b) => configNames.get(b.id)!).sort();
+  if (appBlocks.length !== 2 || appNames[0] !== "Debug" || appNames[1] !== "Release") {
+    fail(`the app configurations are not exactly one Debug and one Release (found ${appBlocks.length}: ${appNames.join(", ")})`);
+  }
+  const appListId = owned.get(appBlocks[0].id)!;
+  if (owned.get(appBlocks[1].id) !== appListId) {
+    fail("the app Debug and Release configurations stand in no one configuration list");
+  }
+  const appTarget = listOwner.get(appListId)!;
+  if (appTarget.isa !== "PBXNativeTarget" || !targetIds.includes(appTarget.id)) {
+    fail("the app configuration list is owned by no PBXNativeTarget named in the project targets list");
+  }
+  for (const id of projectIds) {
+    const block = byId.get(id)!;
+    if (readSetting(linesAt(block, shapes.get(block)!.inside), "PRODUCT_BUNDLE_IDENTIFIER") !== null) {
+      fail(`project configuration ${id} carries a bundle id`);
+    }
+  }
+  return new Set(projectIds);
 }
 
 /**
@@ -680,9 +1466,14 @@ function setSetting(block: ConfigBlock, key: string, value: string): void {
   });
 }
 
-/** Drop direct dictionary lines a filter refuses, keeping every parallel array in step. */
-function dropCodeLines(block: ConfigBlock, drop: (code: string) => boolean): number {
-  const shape = checkBlock(block);
+/**
+ * Drop direct dictionary lines a filter refuses, keeping every parallel array in step. The
+ * full block check runs first in the context given, and every dropped line must stand in plain
+ * code, so removing the generated conditional identity can no more break comment or quote
+ * structure open than removing any other line can.
+ */
+function dropCodeLines(block: ConfigBlock, drop: (code: string) => boolean, check?: CheckContext): number {
+  const shape = checkBlock(block, check);
   const gone = new Set(shape.inside.filter((i) => drop(block.codeLines[i])));
   for (const i of gone) assertEditable(block, i);
   block.lines = block.lines.filter((_, i) => !gone.has(i));
@@ -699,7 +1490,7 @@ function dropCodeLines(block: ConfigBlock, drop: (code: string) => boolean): num
  */
 function checkPlain(label: string, value: string): void {
   if (!value || value !== value.trim()) throw new Error(`${label} is empty or has surrounding space`);
-  if (/["\\;{}$`]/.test(value) || /[\u0000-\u001f\u007f]/.test(value) || /\/\*|\*\/|\/\//.test(value)) {
+  if (/["\\;{}$`]/.test(value) || /[\u0000-\u001f\u007f-\u009f]/.test(value) || /\/\*|\*\/|\/\//.test(value)) {
     throw new Error(`${label} ${JSON.stringify(value)} would need escaping; refusing to edit the project`);
   }
 }
@@ -726,6 +1517,13 @@ export interface SigningScopeResult {
    * claimed as fail closed. Conditional or duplicated legacy lines throw before this is reached.
    */
   legacyCleared: number;
+  /**
+   * How many recognized generated conditional identity lines were removed, counted across
+   * every block. Each was the one direct CODE_SIGN_IDENTITY[sdk=iphoneos*] form in an eligible
+   * Debug or Release app or project level configuration, removed before any plain signing key
+   * was written or cleared. Every other conditional watched key throws before this is reached.
+   */
+  generatedConditionalIdentityCleared: number;
   /** baseConfigurationReference lines seen. Their xcconfig files are unread; a named residual. */
   baseConfigurationReferences: number;
 }
@@ -785,11 +1583,14 @@ export function scopeSigning(pbxproj: string, opts: SigningScopeOptions): Signin
   if (parsed.blocks.length === 0) throw new Error("no build configurations found in the project file");
 
   // Every block, app, test, package, and project level alike: exactly one parsed dictionary,
-  // watched lines direct inside it only, no conditional or duplicate guarded key, and no line
+  // watched lines direct inside it only, no conditional watched key apart from the one
+  // recognized generated identity in an eligible block, no duplicate guarded key, and no line
   // this parser cannot place. Identity and switches come from the dictionary, names from outside
-  // it. Nothing here is filtered away quietly. The one plain legacy line a block may carry is
-  // cleared and counted below, which is its stated disposition, not a fail closed claim.
-  const before = checkedBlocks(parsed.blocks, opts.bundleId);
+  // it. Nothing here is filtered away quietly. The one plain legacy line a block may carry and
+  // the one generated conditional identity an eligible block may carry are cleared and counted
+  // below, which are their stated dispositions, not fail closed claims.
+  const projectConfigIds = provedProjectConfigIds(codeText, parsed.blocks, opts.bundleId);
+  const before = checkedBlocks(parsed.blocks, opts.bundleId, true, projectConfigIds);
   const app = before.app;
   const baseConfigurationReferences = parsed.blocks.reduce(
     (n, block) => n + countSetting(linesAt(block, before.shapes.get(block)!.outside), "baseConfigurationReference"),
@@ -798,8 +1599,19 @@ export function scopeSigning(pbxproj: string, opts: SigningScopeOptions): Signin
   const signed: { id: string; name: string }[] = [];
   const cleared: { id: string; name: string }[] = [];
   let legacyCleared = 0;
+  let generatedConditionalIdentityCleared = 0;
   for (const block of parsed.blocks) {
     const name = readSetting(linesAt(block, before.shapes.get(block)!.outside), "name") ?? block.label;
+    // The generated conditional identity would compete with the plain manual identity, so the
+    // one recognized line the checks above proved eligible is removed first, before any plain
+    // signing key is written or cleared, and counted. This is the only drop that runs with the
+    // generated form still allowed; every check after it runs strict, so a conditional watched
+    // key left standing by any mistake here refuses at the next check instead of shipping.
+    generatedConditionalIdentityCleared += dropCodeLines(
+      block,
+      (code) => isGeneratedConditionalIdentity(keyOf(code)),
+      { bundleId: opts.bundleId, allowGeneratedIdentity: true, projectConfigIds },
+    );
     // The old unqualified profile key would compete with the specifier. Its one disposition, the
     // same in every block: the single plain line the checks above allowed is cleared here and
     // counted, app and non app alike, before the app keys are written or the rest are removed.
@@ -855,9 +1667,26 @@ export function scopeSigning(pbxproj: string, opts: SigningScopeOptions): Signin
   ) {
     throw new Error("the edited project does not hold the same configuration blocks in the same order");
   }
-  const rechecked = checkedBlocks(after.blocks, opts.bundleId);
+  const rechecked = checkedBlocks(after.blocks, opts.bundleId, false, projectConfigIds);
   if (rechecked.app.map((b) => b.id).join() !== app.map((b) => b.id).join()) {
     throw new Error("the edited project does not identify the same app configurations");
+  }
+  // Explicitly, on top of the strict rerun above: no conditional watched key survives anywhere
+  // in any block, the generated form included, and no legacy profile line survives in any
+  // spelling this parser reads. A conditional ordinary key such as an excluded architectures
+  // line is no watched key and stays ordinary.
+  for (const block of after.blocks) {
+    for (const code of block.codeLines) {
+      const k = keyOf(code);
+      if (k && WATCHED.has(k.key) && k.conditional) {
+        throw new Error(`configuration ${block.label} still carries a conditional ${k.key}[...] after the edit`);
+      }
+      if (k && (LEGACY_SIGNING_KEYS as readonly string[]).includes(k.key)) {
+        throw new Error(`configuration ${block.label} still carries the old ${k.key} after the edit`);
+      }
+      const escaped = escapedSensitiveKey(code);
+      if (escaped) throw new Error(`configuration ${block.label} still carries an escaped ${escaped} key after the edit`);
+    }
   }
   for (const block of after.blocks) {
     const inside = linesAt(block, rechecked.shapes.get(block)!.inside);
@@ -886,7 +1715,7 @@ export function scopeSigning(pbxproj: string, opts: SigningScopeOptions): Signin
     }
   }
 
-  return { text, signed, cleared, legacyCleared, baseConfigurationReferences };
+  return { text, signed, cleared, legacyCleared, generatedConditionalIdentityCleared, baseConfigurationReferences };
 }
 
 export function signingReport(file: string, result: SigningScopeResult, opts: SigningScopeOptions): string {
@@ -899,9 +1728,10 @@ export function signingReport(file: string, result: SigningScopeResult, opts: Si
     `cleared configurations (${result.cleared.length}): ${result.cleared.map((c) => `${c.name} ${c.id}`).join(", ")}`,
     `signing keys set: 4 (${SIGNING_KEYS.join(", ")})`,
     `old profile key disposition: one plain ${LEGACY_SIGNING_KEYS.join(", ")} line is cleared from any block and counted here, ${result.legacyCleared} cleared in this run. That clearing is not fail closed. A conditional or duplicated old profile key fails closed before any edit.`,
-    "buildSettings: exactly one parsed dictionary per configuration. Identity, switches, and signing keys stand only as direct lines inside it, and the full checks were rerun on the edited text, conditional, duplicate, unparseable, and unplaceable lines included. No edit removes comment structure.",
+    `generated conditional identity disposition: the one direct CODE_SIGN_IDENTITY[sdk=iphoneos*] line with a plain value in an eligible Debug or Release app or project level configuration is removed before any plain signing key is written or cleared and counted here, ${result.generatedConditionalIdentityCleared} removed in this run. Raw bracket content is exactly sdk=iphoneos*, with no whitespace or comment normalization, the plain value carries no escape, dollar, or C0, delete, or C1 control, and a no bundle block is project level only when the whole file, parsed as an old style plist with every object in the one objects dictionary accounted for, sections included, keys and isa values judged in context and ordinary quoted values left ordinary, the stated scan exceptions aside: XCBuildConfiguration in decoded comment blanked code on any line but a parsed configuration block isa line refuses, a line inside the configuration section but outside a parsed block naming a watched key refuses, and spaced old style plist data refuses in the whole parse, names the one PBXProject in its one plain top level rootObject and the one PBXProject buildConfigurationList resolves to the XCConfigurationList naming it, every configuration list named by exactly one buildConfigurationList, the project's or one native, aggregate, or legacy target's, every configuration owned exactly once and carrying exactly one explicit nonempty direct name line, never its header comment, the value unescaped and free of C0, delete, C1, and invisible format characters and of surrounding whitespace, quoted plain and unquoted spellings read as the same name and names unique within each list, the app Debug and Release read from those explicit lines in the same list under exactly one PBXNativeTarget, and the project plain targets list naming exactly the target objects. Only configuration blocks are forced into the one section. Section markers are comments, so in a proof run a plain top level rootObject, or a plain PBXProject, native, aggregate, or legacy target, XCConfigurationList, or ordinary object standing between those markers as a direct entry where the whole plist places it, is judged under the same graph and line rules as the same entry elsewhere, the scan exceptions just stated aside; its section position alone neither hides it nor refuses it, and no unambiguous placement is false failed for standing there. A duplicate, sharing, compact, quoted, escaped, conditional, nested, or stray ownership object or key between the markers is still an object or key in code and fails under those same rules. In code, missing, duplicate, ambiguous, unparseable, quoted or escaped ids and ownership keys, or compact, conditional, nested, stray, shared, unowned, unreferenced, or mismatched root, target, list, or configuration ownership that breaks the graph or line rules above therefore fails closed whether it stands alone or beside a plain proof, between the configuration markers or elsewhere. Commented text is no object and supplies no proof. Indentation restrictions are exactly these, no wider than the parser. Every run: a configuration block header, exactly two tabs; its closing, exactly two tabs and }; with nothing else on the comment blanked line, so trailing whitespace or a trailing comment there refuses; and its one buildSettings closing, exactly three tabs or two or more ordinary spaces and };, with optional trailing whitespace in the comment blanked code, a complete trailing comment blanked to spaces included, so no indentation, one space, nonbreaking spaces, two or four tabs, and tabs mixed with a space there refuse. A proof run only, in addition: the rootObject line, one tab; the header and object closing of an ownership object, meaning an object that is a PBXProject, an XCConfigurationList, or a native, aggregate, or legacy target, or that carries a direct buildConfigurationList, buildConfigurations, or targets entry, two tabs; that object's isa line, three tabs; the buildConfigurationList line of the project and of each target, the PBXProject targets opening, and each XCConfigurationList buildConfigurations opening, three tabs. A configuration isa line, its buildSettings opening, and every other configuration body line but the buildSettings closing, and a targets or buildConfigurations item line holding one plain id alone and its list closing line, may carry any leading whitespace or none, spaces, tabs, and a nonbreaking space included. No other line has an indentation restriction in this parser, though its token, shape, scan, and graph rules still apply. A uniquely named extra configuration and lists that do not mirror each other are not refused. MainGroup, phases, file references, dependencies, arbitrary references to a list id, productType, target names and product references, configuration mirroring across lists, defaultConfigurationName, archive and object versions, extra top level keys, and an unknown ordinary isa are not proved by that graph. Every other conditional watched key, and that form duplicated, escaped in any old style plist spelling, carrying a variable value, or in a foreign, strangely named, test shaped, stray, or unproved configuration, fails closed before any edit. No conditional watched key or escaped watched key survives the readback. A project level plain signing switch set to NO is preexisting switch scope outside the app switch check and is not claimed cleared.`,
+    "buildSettings: exactly one parsed dictionary per configuration. Identity, switches, and signing keys stand only as direct lines inside it, and the full checks were rerun on the edited text with no conditional allowance, conditional, duplicate, unparseable, and unplaceable lines included. No edit removes comment structure.",
     `base configuration files: UNREAD. ${result.baseConfigurationReferences} baseConfigurationReference line(s) seen and counted; no xcconfig was opened, so a signing key inside one is outside this parser and stays a named residual.`,
-    "residual: the real prebuild project, Pods project, package graph, and xcconfig shapes are not proved by fixtures.",
+    "residual: the December 14, 2026 real run proved a Debug configuration carried a conditional CODE_SIGN_IDENTITY and failed closed with no IPA. The rest of the real prebuild project, Pods project, package graph, and xcconfig shapes are not proved by fixtures, and no IPA, archive, codesign, simulator, phone, printer, purchase, restore, or review is proved here.",
     "global xcodebuild flags set by this script: none. The workflow still passes OTHER_CODE_SIGN_FLAGS=--keychain for the temporary keychain, and that flag carries no profile, style, team or identity.",
     "exposure: the profile name and the team id appear in this report and in the run log. They are identifiers, not credential values.",
     "signing scope: PASS. Only the app configurations carry the app profile.",

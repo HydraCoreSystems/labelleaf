@@ -117,7 +117,9 @@ const block = (c: Cfg) =>
   `${c.bundle ? `\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = "${c.bundle}";` : ""}\n\t\t\t};\n\t\t\tname = ${c.name};\n\t\t};`;
 const project = (configs: Cfg[] = [DEBUG, RELEASE, PKG]) =>
   `{\n\tobjects = {\n/* Begin XCBuildConfiguration section */${configs.map(block).join("")}\n/* End XCBuildConfiguration section */\n\t};\n}\n`;
-const CONDITIONAL = '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";';
+// A simulator condition: the comment visibility point stands, and the one generated
+// sdk=iphoneos* identity repair10 removes is never the refused marker here.
+const CONDITIONAL = '"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "Apple Development";';
 
 // Screenshot identity.
 type Extra = Record<string, unknown>;

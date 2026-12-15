@@ -145,6 +145,8 @@ const block = (c: Cfg) =>
   `${c.bundle ? `\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = "${c.bundle}";` : ""}\n\t\t\t};\n\t\t\tname = ${c.name};\n\t\t};`;
 const project = (configs: Cfg[] = [DEBUG, RELEASE, PKG]) =>
   `{\n\tobjects = {\n/* Begin XCBuildConfiguration section */${configs.map(block).join("")}\n/* End XCBuildConfiguration section */\n\t};\n}\n`;
+// The generated form itself, used here only where it still refuses: a foreign bundle block, a
+// block outside the section, a stray line outside any block, and an unplaceable isa spelling.
 const CONDITIONAL = '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";';
 
 describe("the signing parser sees or refuses every isa shape", () => {

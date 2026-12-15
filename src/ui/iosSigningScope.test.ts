@@ -12,8 +12,9 @@ vi.setConfig({ testTimeout: 180_000 });
 // the bundle id, and other configurations that do not, such as the Swift package target expo-iap brings
 // in and a project level configuration with no bundle id at all. Only the app configurations may carry
 // the app profile. Anything less than exactly one Debug and one Release fails. These fixtures are hand
-// made and prove nothing about the real prebuild project, Pods project, or package graph shapes, which
-// stay named residuals.
+// made and prove nothing about the real prebuild project, Pods project, or package graph shapes beyond
+// the December 14, 2026 real run fact that a Debug configuration carried a conditional
+// CODE_SIGN_IDENTITY and this step failed closed with no IPA. The rest stay named residuals.
 
 const APP = "com.gatheringmoss.labelleaf";
 const OPTS = { bundleId: APP, profile: "LabelLeaf App Store", team: "TEAM123456" };
@@ -38,6 +39,43 @@ const PKG_RELEASE: Config = { id: "BBBBBBBBBBBBBBBBBBBB0002", name: "Release", b
 /** A project level configuration: no bundle id line, so it is neither the app nor a target. */
 const PROJECT_RELEASE: Config = { id: "DDDDDDDDDDDDDDDDDDDD0002", name: "Release" };
 
+
+// Repair11: no bundle is not proof of project level, so a fixture carrying a D block carries
+// the real ownership objects too, the one PBXProject resolving through its buildConfigurationList
+// to the XCConfigurationList naming those blocks.
+// Repair13: that graph is closed, so the fixture carries the whole of it and not the
+// project list alone. The plain rootObject in the project text names this PBXProject, each
+// list is named by exactly one buildConfigurationList, every configuration present is owned exactly once, the
+// app configurations stand in one list under one PBXNativeTarget, and the project targets
+// list names exactly the target objects built here.
+const ownership = (configs: Config[]) => {
+  const level = configs.filter((c) => !c.bundle);
+  if (level.length === 0) return "";
+  const app = configs.filter((c) => c.bundle === APP);
+  const rest = configs.filter((c) => !level.includes(c) && !app.includes(c));
+  const groups = [app, ...[...new Set(rest.map((c) => c.id[0]))].map((k) => rest.filter((c) => c.id[0] === k))]
+    .filter((g) => g.length > 0);
+  const listId = (n: number) => "11111111111111111111" + String(n).padStart(4, "0");
+  const targetId = (n: number) => "22222222222222222222" + String(n).padStart(4, "0");
+  const list = (x: string, ids: string[]) =>
+    `\t\t${x} /* Build configuration list */ = {\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n` +
+    ids.map((id) => `\t\t\t\t${id} /* configuration */,\n`).join("") +
+    `\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t};\n`;
+  return (
+    `\n/* Begin PBXProject section */\n\t\tFFFFFFFFFFFFFFFFFFFF0001 /* Project object */ = {\n\t\t\tisa = PBXProject;\n` +
+    `\t\t\tbuildConfigurationList = ${listId(1)} /* Build configuration list for PBXProject "LabelLeaf" */;\n` +
+    `\t\t\tcompatibilityVersion = "Xcode 14.0";\n\t\t\ttargets = (\n` +
+    groups.map((_, i) => `\t\t\t\t${targetId(i + 1)} /* target */,\n`).join("") +
+    `\t\t\t);\n\t\t};\n/* End PBXProject section */\n/* Begin PBXNativeTarget section */\n` +
+    groups.map((_, i) =>
+      `\t\t${targetId(i + 1)} /* target */ = {\n\t\t\tisa = PBXNativeTarget;\n` +
+      `\t\t\tbuildConfigurationList = ${listId(i + 2)} /* Build configuration list */;\n\t\t\tname = Target${i + 1};\n\t\t};\n`).join("") +
+    `/* End PBXNativeTarget section */\n/* Begin XCConfigurationList section */\n` +
+    list(listId(1), level.map((c) => c.id)) +
+    groups.map((g, i) => list(listId(i + 2), g.map((c) => c.id))).join("") +
+    `/* End XCConfigurationList section */\n`
+  );
+};
 function project(configs: Config[] = [APP_DEBUG, APP_RELEASE, PKG_DEBUG, PKG_RELEASE]): string {
   const body = configs
     .map(
@@ -59,9 +97,8 @@ function project(configs: Config[] = [APP_DEBUG, APP_RELEASE, PKG_DEBUG, PKG_REL
 	objects = {
 
 /* Begin XCBuildConfiguration section */${body}
-/* End XCBuildConfiguration section */
-	};
-	rootObject = FFFF /* Project object */;
+/* End XCBuildConfiguration section */${ownership(configs)}	};
+	rootObject = FFFFFFFFFFFFFFFFFFFF0001 /* Project object */;
 }
 `;
 }
@@ -156,9 +193,10 @@ describe("the scope fails closed on any doubt", () => {
   });
 
   it("refuses a conditional signing key rather than guessing which one wins", () => {
+    // A simulator condition, never the one generated sdk=iphoneos* identity repair10 removes.
     const conditional = {
       ...APP_RELEASE,
-      extra: 'CODE_SIGN_IDENTITY[sdk=iphoneos*] = "Apple Development";',
+      extra: 'CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = "Apple Development";',
     };
     expect(() => scopeSigning(project([APP_DEBUG, conditional, PKG_RELEASE]), OPTS)).toThrow(
       /conditional signing key CODE_SIGN_IDENTITY/,
@@ -214,22 +252,23 @@ describe("the old profile key and a prefix test target", () => {
 describe("quoted conditional signing keys, the shape Xcode writes", () => {
   const QUOTED_IDENTITY = '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";';
 
-  it("refuses a quoted sdk conditioned identity in an app block", () => {
+  it("removes and counts the one generated quoted sdk conditioned identity in an app block", () => {
     const app = { ...APP_RELEASE, extra: QUOTED_IDENTITY };
-    expect(() => scopeSigning(project([APP_DEBUG, app, PKG_RELEASE]), OPTS)).toThrow(
-      /conditional signing key CODE_SIGN_IDENTITY/,
-    );
+    const result = scopeSigning(project([APP_DEBUG, app, PKG_RELEASE]), OPTS);
+    expect(result.generatedConditionalIdentityCleared).toBe(1);
+    expect(result.text).not.toContain("CODE_SIGN_IDENTITY[sdk=");
+    expect(configBlock(result.text, app.id)).toContain('CODE_SIGN_IDENTITY = "Apple Distribution";');
   });
 
-  it("refuses the same quoted line in a non app block and in a project level block", () => {
+  it("refuses the same quoted line in a foreign block and removes it at project level", () => {
     const pkg = { ...PKG_RELEASE, extra: QUOTED_IDENTITY };
     expect(() => scopeSigning(project([APP_DEBUG, APP_RELEASE, pkg]), OPTS)).toThrow(
       /conditional signing key CODE_SIGN_IDENTITY/,
     );
     const level = { ...PROJECT_RELEASE, extra: QUOTED_IDENTITY };
-    expect(() => scopeSigning(project([APP_DEBUG, APP_RELEASE, level]), OPTS)).toThrow(
-      /conditional signing key CODE_SIGN_IDENTITY/,
-    );
+    const result = scopeSigning(project([APP_DEBUG, APP_RELEASE, level]), OPTS);
+    expect(result.generatedConditionalIdentityCleared).toBe(1);
+    expect(configBlock(result.text, level.id)).not.toContain("CODE_SIGN_IDENTITY");
   });
 
   it("refuses quoted conditional profile, team, style, and legacy keys", () => {
@@ -416,7 +455,9 @@ describe("the profile value is plain or refused", () => {
 
 describe("trailing comments, repeated sections, and duplicate identity fail closed", () => {
   it("refuses a quoted conditional key with a trailing block comment after the semicolon", () => {
-    const bad = { ...APP_DEBUG, extra: '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development"; /* x */' };
+    // A simulator condition, so the trailing comment is the visibility point and the one
+    // generated sdk=iphoneos* identity is not the marker.
+    const bad = { ...APP_DEBUG, extra: '"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "Apple Development"; /* x */' };
     expect(() => scopeSigning(project([bad, APP_RELEASE, PKG_RELEASE]), OPTS)).toThrow(/conditional signing key/);
   });
 

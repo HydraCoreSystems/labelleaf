@@ -224,6 +224,8 @@ const block = (c: Cfg) =>
   `${c.bundle ? `\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = "${c.bundle}";` : ""}\n\t\t\t};\n\t\t\tname = ${c.name};\n\t\t};`;
 const project = (configs: Cfg[] = [DEBUG, RELEASE, PKG]) =>
   `{\n\tobjects = {\n/* Begin XCBuildConfiguration section */${configs.map(block).join("")}\n/* End XCBuildConfiguration section */\n\t};\n}\n`;
+// The generated form itself, used here only inside a comment and in blocks whose escaped isa
+// spelling refuses whole, never as an eligible direct line.
 const CONDITIONAL = '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";';
 
 describe("signing comments are comments and escaped code is seen", () => {

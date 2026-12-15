@@ -217,6 +217,7 @@ describe("signing settings stand in the one buildSettings dictionary", () => {
     for (const line of [
       "DEVELOPMENT_TEAM = OLDTEAM123;",
       "CODE_SIGNING_ALLOWED = NO;",
+      // The generated form outside its dictionary, which still refuses in any block.
       '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";',
       "PROVISIONING_PROFILE = old;",
       "CODE_SIGN_IDENTITY = ",

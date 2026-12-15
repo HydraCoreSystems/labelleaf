@@ -34,6 +34,10 @@ jobs:
     # Expo SDK 58 native modules require Xcode 27 or newer. The build must ship React Native 0.88.1,
     # which restores RCTStatusBarAppearance and avoids the launch crash the sibling apps hit.
     runs-on: xcode-27
+    # 75 stays. The symbol gate carries its own shorter bounds below, a 20 minute check
+    # deadline inside a 25 minute step, so a hung gate fails as a step with its report and
+    # leaves the job time to save the failure logs, instead of the whole job being cancelled
+    # at this line with every later step skipped, as on December 15, 2026.
     timeout-minutes: 75
 
     steps:
@@ -477,11 +481,61 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Mark and hash the ungated IPA before the symbol gate
+        run: |
+          set -euo pipefail
+          # Repair16. On December 15, 2026 the symbol gate ran 58 minutes into the job timeout,
+          # and because the only IPA artifact stood after the gate, a finished, identity
+          # checked, bundle checked IPA was lost with nothing to audit or diagnose. The exact
+          # bytes are kept before the gate from now on, marked ungated in the artifact name and
+          # in a note beside them, hashed, and kept seven days. This copy is diagnosis and
+          # audit material only. It is never an upload source: the App Store Connect step below
+          # runs only on success, re-reads the symbol report for its CLEAR line, and re-runs
+          # the hash file before any key is decoded, so an IPA whose gate failed or timed out
+          # cannot be uploaded in the same run by any path here. The IPA is the signed app
+          # itself and holds no signing key, certificate, or secret; a run artifact is visible
+          # to whoever already has Actions artifact access to this repository, which is why
+          # the ungated copy is kept briefly and the gated artifact stays the record.
+          if [ ! -s "$RUNNER_TEMP/LabelLeaf.ipa" ]; then
+            echo "::error::LabelLeaf.ipa is missing or empty before the symbol gate" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ungated"
+          {
+            echo 'UNGATED. DIAGNOSIS AND AUDIT ONLY. NEVER UPLOAD THIS COPY.'
+            echo 'Identity and embedded bundle checks had passed when this was saved.'
+            echo 'The symbol gate had not run yet, so no symbol claim is made for these bytes.'
+            echo 'The gated artifact, saved only after the gate and its hash re-check, is the record.'
+          } > "$RUNNER_TEMP/ungated/UNGATED-DIAGNOSIS-ONLY.txt"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 LabelLeaf.ipa > ungated/UNGATED-SHA256SUMS.txt
+          cat ungated/UNGATED-DIAGNOSIS-ONLY.txt ungated/UNGATED-SHA256SUMS.txt
+
+      - name: Keep the ungated diagnosis IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: labelleaf-build-${{ inputs.build_number }}-UNGATED-DIAGNOSIS-ONLY
+          path: |
+            ${{ runner.temp }}/LabelLeaf.ipa
+            ${{ runner.temp }}/ungated/
+            ${{ runner.temp }}/report/identity.txt
+            ${{ runner.temp }}/report/bundle-check.txt
+            ${{ runner.temp }}/report/device-family.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Symbol check on the finished IPA (gate)
+        # The backstop, five minutes past the check's own 20 minute deadline and far inside
+        # the job bound. The check fails closed on its own deadline first, with a report;
+        # this line only ends a check stuck somewhere its deadline cannot be read.
+        timeout-minutes: 25
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/report"
-          python3 scripts/check_ipa_symbols.py "$IPA_PATH" --report "$RUNNER_TEMP/report/symbol-check.txt"
+          # Unbuffered, and the check flushes every line besides: progress must be visible
+          # while it runs, never held in a pipe buffer until it ends.
+          python3 -u scripts/check_ipa_symbols.py "$IPA_PATH" --report "$RUNNER_TEMP/report/symbol-check.txt"
           {
             echo '### Symbol check'
             echo '```'
@@ -497,6 +551,20 @@ jobs:
             echo "::error::LabelLeaf.ipa is missing or empty at hash time" >&2
             exit 1
           fi
+          # Repair17: the gated bytes must be the ungated bytes. The hash taken before the
+          # gate is re-run against the IPA present now, so an IPA mutated or swapped between
+          # the ungated save, the gate, and this hash fails here instead of being hashed as
+          # if the gate had read it. The ungated file must be exactly the one line the
+          # ungated step wrote, a SHA256 for LabelLeaf.ipa and nothing else.
+          if [ ! -s ungated/UNGATED-SHA256SUMS.txt ]; then
+            echo "::error::ungated/UNGATED-SHA256SUMS.txt is missing or empty at hash time, so the gated IPA cannot be bound to the bytes saved before the gate" >&2
+            exit 1
+          fi
+          if ! awk '{ ok = (length($1) == 64 && $1 ~ /^[0-9a-f]+$/ && $0 == $1 "  LabelLeaf.ipa") } END { exit !(NR == 1 && ok) }' ungated/UNGATED-SHA256SUMS.txt; then
+            echo "::error::ungated/UNGATED-SHA256SUMS.txt is not exactly one SHA256 line for LabelLeaf.ipa" >&2
+            exit 1
+          fi
+          shasum -a 256 -c ungated/UNGATED-SHA256SUMS.txt
           # Every report but one must be nonempty before it is hashed. The one exception is named:
           # report/typecheck.txt, because a passing tsc prints nothing, and tests-gate.txt records
           # its exit code. An empty report anywhere else is a missing record, never a hash.
@@ -565,6 +633,24 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -euo pipefail
+          # Gated twice over. An if with no status function already runs only on success, so
+          # a failed or timed out symbol gate never reaches this step; and the step itself
+          # re-reads the gate report for its CLEAR line and re-runs the whole hash file
+          # before any key is decoded, so the ungated diagnosis copy, a swapped IPA, or a
+          # report from a check that did not clear cannot be uploaded in this run.
+          if [ ! -s "$RUNNER_TEMP/report/symbol-check.txt" ]; then
+            echo "::error::no symbol report, so nothing is uploaded" >&2
+            exit 1
+          fi
+          # Repair17: exactly one result line and it is CLEAR, with no FAIL and no
+          # UNRESOLVED anywhere in the report. A mixed CLEAR plus failure report, a second
+          # result, or a second CLEAR refuses here, before any key is decoded.
+          if ! awk '/^RESULT: CLEAR\./ { clear++ } /^RESULT:/ { result++ } /FAIL|UNRESOLVED/ { bad++ } END { exit !(clear == 1 && result == 1 && bad == 0) }' "$RUNNER_TEMP/report/symbol-check.txt"; then
+            echo "::error::the symbol gate did not clear, so nothing is uploaded" >&2
+            exit 1
+          fi
+          cd "$RUNNER_TEMP"
+          shasum -a 256 -c report/SHA256SUMS.txt
           # altool finds the key by name in this directory.
           KEY_DIR="$HOME/.appstoreconnect/private_keys"
           mkdir -p "$KEY_DIR"
@@ -576,7 +662,10 @@ jobs:
             --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Upload build logs on failure
-        if: failure()
+        # Cancelled too: a job ended from outside should still hand over what it wrote,
+        # where the runner gives it the chance. The gate bounds above are what keep an
+        # ordinary hang a plain failure with time for this step.
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: build-logs
@@ -585,6 +674,7 @@ jobs:
             ${{ runner.temp }}/export.log
             ${{ runner.temp }}/report/signing-scope.log
             ${{ runner.temp }}/report/
+            ${{ runner.temp }}/ungated/
           if-no-files-found: ignore
 
       - name: Clean up signing material

@@ -5,7 +5,7 @@ Preparation only. This report covers the exact Apple release source at commit
 bundle and package `com.gatheringmoss.labelleaf`, plus the machinery, test, and readiness record
 changes made on top of it. It records what the source shows, what it cannot prove, and the one gate
 that stays **fail closed** until the desk reads App Store Connect. No build, signature, archive,
-workflow dispatch, upload, or submission was made in the repair15 work that updated this report,
+workflow dispatch, upload, or submission was made in the repair17 work that updated this report,
 and nothing here is submission ready.
 
 The first real build run, taken as written and not rechecked here: GitHub run 49463892395 on
@@ -17,6 +17,34 @@ failure named a Debug configuration and the conditional key; it did not by itsel
 rest of the real generated project shape, and no archive, codesign, simulator, phone, printer,
 purchase, restore, or review followed from it. Repair15 handles the one standard generated
 form named under signing below, in source and fixtures only.
+
+The second real build run, taken as written and not rechecked here: GitHub run 49492310126 on
+December 15, 2026, branch labelleaf-vc4 at `96be1b63633bbf5d2c337b6572320dc778eec36a`, store
+build number 1, build number 2, upload off. Archive passed in 13 minutes 36 seconds, the IPA
+export and the identity and bundle asserts passed, and the symbol gate then ran 58 minutes 22
+seconds with no symbol output shown until the 75 minute job timeout cancelled the job. Hash,
+IPA assert, artifact save, upload, and failure logs were all skipped, there were no artifacts,
+and no IPA survived to audit. What the runner was doing minute by minute is not proved by that
+log and is not claimed here. What repair16 proved from the code is narrower and enough: the
+stub flow scan re-joined a wrapped symbols list and re-scanned it from its first character, one
+Python function call per character, on every continuation line, so a list cost its lines times
+its length, measured at 1,346,850, 5,371,017, and 21,387,350 characters handed to the scanner
+for synthetic tapi lists of 500, 1000, and 2000 symbols; and plain print into a pipe is block
+buffered, which alone can hide progress until a check ends. Repair16 reads each value once under
+the same grammar and refusals, flushes progress, bounds every tool at 180 seconds and the whole
+check at 20 minutes inside a 25 minute step so expiry fails closed with a report, keeps the
+exact ungated IPA, marked and hashed, for diagnosis before the gate, and leaves upload gated on
+success, the CLEAR report line, and the hash file re-run. Repair17, from the repair16 audits:
+the overall deadline was only read before files, binaries, stubs, and tools, so a final tool
+that crossed it with valid output could still clear. Every tool timeout is now capped at the
+time remaining and no tool launches with none remaining, the deadline is read again after every
+tool returns, after extraction, after each file, binary, and stub phase, and immediately before
+CLEAR and before any success return, and a failure report carries no CLEAR line. An invalid
+deadline spelling writes its failure report where the report path is known. The hash step re-runs
+the ungated hash against the IPA present after the gate, so bytes mutated between the ungated
+save and the hash fail, and upload requires exactly one result line, CLEAR, with no FAIL and no
+UNRESOLVED in the report. Whether the gate now clears a real
+artifact, and what the real SDK stub shapes are, stays unproved until a run does it.
 
 Desk facts of December 14, 2026, taken as written and not rechecked here: Android build 4 is live on
 Google Play. App Store Connect holds version 1.1.0 as REJECTED with only iOS build 1, so source build 2
@@ -536,15 +564,16 @@ here claims one does.
 
 Every residual below stays unproved. Even a clear machinery audit proves none of them.
 
-1. The exact runner and Xcode 27 beyond the December 14, 2026 run reaching the signing scope
-   step and failing closed there: what the runner lists, its Xcode selection in detail, and
-   whether it can archive this app at all.
+1. The exact runner and Xcode 27 beyond the two run facts above, the December 15, 2026 archive,
+   export, identity, and bundle passes included: what the runner lists, its Xcode selection in
+   detail, and whether the repaired symbol gate clears a real artifact there.
 2. The real prebuild project shape beyond that one run fact, a Debug configuration carrying a
    conditional `CODE_SIGN_IDENTITY`, including the rest of its quoted keys, comments, isa
    lines, rootObject, project, target, and configuration list ownership objects, and base configuration files (xcconfigs are unread), the Pods and package graph, and
    pod install. Hand made project fixtures prove none of the rest of those shapes, and whether
    the repair15 rule reads the next real generated project whole is unproved until a run does.
-3. Archive, codesign, an IPA, its symbols on a real artifact including real nm and file shapes,
+3. The symbols of a real artifact, no IPA having survived the December 15, 2026 run to audit,
+   including real nm and file shapes,
    reexports, private system symbols, dummy frameworks, dynamic lookups, duplicate binary
    names, the SDK stub version and shapes on that runner, and real bundle
    content. The bundle

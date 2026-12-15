@@ -49,17 +49,72 @@ yield at least one strong undefined symbol. A nonblank nm line that is neither t
 the binary being read nor a recognized nm -m symbol line fails the gate, so changed tool output or
 a parser miss can never read as no symbols. Duplicate archive names fail too.
 """
-import argparse, os, plistlib, re, subprocess, sys, tempfile, zipfile
+import argparse, math, os, plistlib, re, subprocess, sys, tempfile, time, zipfile
 
 _STATE = {}
 
 WATCH = '_OBJC_CLASS_$_RCTStatusBarAppearance'
 
 
-def run(cmd):
+# Time bounds, both fail closed. A tool or a whole check that runs out of time is a failure
+# with a report, never a pass, never a partial read, and never a silent job timeout with no
+# artifact. The bounds may be shortened for a test; no spelling removes or lengthens them.
+# Repair17: the deadline is a hard wall for this process, not a checkpoint a final tool can
+# cross into CLEAR. Every tool timeout is capped at the time remaining, a tool is never
+# launched with no time remaining, the deadline is read again after every tool returns, after
+# extraction, after each file, binary, and stub phase below, and immediately before CLEAR and
+# before any success return.
+TOOL_TIMEOUT_SECONDS = 180
+OVERALL_DEADLINE_SECONDS = 1200
+
+
+def _bound(value, ceiling, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= ceiling:
+        raise SystemExit(f'FAIL CLOSED: the {what} bound {value!r} is not a positive number of seconds at or under {ceiling}')
+    return value
+
+
+def _check_deadline(where):
+    deadline = _STATE.get('deadline')
+    if deadline is not None and time.monotonic() >= deadline:
+        raise SystemExit(
+            f'FAIL CLOSED: the symbol check ran past its overall time bound at {where}; '
+            'a check that did not finish makes no symbol claim for this artifact'
+        )
+
+
+def run(cmd, timeout=TOOL_TIMEOUT_SECONDS):
     # Fail closed: a tool that exits non-zero must not read as empty output, or a failing nm
-    # would leave no undefined symbols and the check would clear a build it never read.
-    done = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+    # would leave no undefined symbols and the check would clear a build it never read. One
+    # process per binary or file, never one per symbol, its stdin closed so no tool can sit
+    # waiting on input, and a hard time bound whose expiry fails, exactly like a non-zero exit.
+    _bound(timeout, TOOL_TIMEOUT_SECONDS, 'tool time')
+    _check_deadline(f'running {cmd[0]}')
+    # Cap the tool at the time actually remaining, so a tool started just before the overall
+    # deadline cannot run its full tool bound past it. No time remaining never launches a tool:
+    # the check above already refuses at or past the deadline, and this refuses the same
+    # boundary on the remaining time itself.
+    effective = timeout
+    deadline = _STATE.get('deadline')
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            _check_deadline(f'running {cmd[0]}')
+            raise SystemExit('FAIL CLOSED: no time remains in the overall time bound; no tool was run')
+        effective = min(timeout, remaining)
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, errors='replace',
+                              stdin=subprocess.DEVNULL, timeout=effective)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(
+            f'FAIL CLOSED: {cmd[0]} did not finish within {effective} seconds; '
+            'a timed out tool read nothing and clears nothing'
+        )
+    except OSError as err:
+        raise SystemExit(f'FAIL CLOSED: {cmd[0]} could not be run at all: {err}')
+    # After the tool returns, before its output is read as evidence. A valid looking answer
+    # that arrived at or past the deadline is a timed out check, never a pass.
+    _check_deadline(f'after {cmd[0]} returned')
     if done.returncode != 0:
         raise SystemExit(f'FAIL CLOSED: {cmd[0]} exited {done.returncode}: {done.stderr.strip()}')
     return done.stdout
@@ -181,7 +236,7 @@ def _skip_bracket(text, i):
     """Past a balanced flow list, quoted text and all, or the end of the text."""
     depth = 0
     while i < len(text):
-        if _quote_starts(text, i):
+        if text[i] in "'\"" and _quote_starts(text, i):
             i = _skip_quoted(text, i)
             continue
         if text[i] == "[":
@@ -194,22 +249,76 @@ def _skip_bracket(text, i):
     return len(text)
 
 
+class _FlowScan:
+    """The flow state of a value, fed once, left to right, and asked at any line end.
+
+    Repair16, and the reason is measured, not guessed. The check before this re-joined a
+    wrapped flow list and re-scanned it from its first character, one Python function call
+    per character, on every continuation line, so a list cost its lines times its length:
+    a synthetic tapi symbols list of 500, 1000, and 2000 symbols handed the scanner
+    1,346,850, 5,371,017, and 21,387,350 characters, four times the work for twice the list,
+    and one real SDK stub list of a few tens of thousands of symbols is billions of character
+    calls. This scanner holds exactly that state incrementally instead: bracket and brace
+    depth outside quotes, a quote opening only at a token start, a backslash inside a double
+    quoted scalar consuming the next character, and a doubled single quote staying inside its
+    scalar, a quote standing last on a line included. The answer at any point is the old
+    whole text answer for the text fed so far, its edge spellings included: an unterminated
+    quoted scalar is open, a trailing backslash inside one is open, and a scalar whose last
+    character is its own quote character reads closed, exactly as the whole text scan read
+    it. Same grammar, same refusals, read once. Nothing is sampled, skipped, or loosened."""
+
+    __slots__ = ("depth", "quote", "prev", "backslash", "single_pending")
+
+    def __init__(self):
+        self.depth, self.quote, self.prev = 0, None, None
+        self.backslash = self.single_pending = False
+
+    def feed(self, text):
+        depth, quote, prev = self.depth, self.quote, self.prev
+        backslash, single_pending = self.backslash, self.single_pending
+        for c in text:
+            if single_pending:
+                single_pending = False
+                if c == "'":
+                    prev = c  # a doubled single quote, still inside its scalar
+                    continue
+                quote = None  # the pending quote closed it; this character stands outside
+            if quote is not None:
+                if backslash:
+                    backslash = False
+                elif quote == '"' and c == "\\":
+                    backslash = True
+                elif c == quote == "'":
+                    single_pending = True  # closes, unless the next character doubles it
+                elif c == quote:
+                    quote = None
+                prev = c
+                continue
+            if c in "'\"" and (prev is None or prev in " \t[,:{-\n"):
+                quote = c
+            elif c in "[{":
+                depth += 1
+            elif c in "]}":
+                depth -= 1
+            prev = c
+        self.depth, self.quote, self.prev = depth, quote, prev
+        self.backslash, self.single_pending = backslash, single_pending
+
+    def is_open(self):
+        if self.quote is not None:
+            if self.backslash:
+                return True
+            if self.single_pending or self.prev == self.quote:
+                return self.depth > 0
+            return True
+        return self.depth > 0
+
+
 def _flow_open(text):
     """True while a flow list or mapping or a quoted scalar is still open outside quotes."""
-    depth, i = 0, 0
-    while i < len(text):
-        if _quote_starts(text, i):
-            stop = _skip_quoted(text, i)
-            if stop > len(text) or (stop == len(text) and text[stop - 1:stop] != text[i]):
-                return True
-            i = stop
-            continue
-        if text[i] in "[{":
-            depth += 1
-        elif text[i] in "]}":
-            depth -= 1
-        i += 1
-    return depth > 0
+    scan = _FlowScan()
+    scan.feed(text)
+    return scan.is_open()
 
 
 def _tbd_lists(block):
@@ -260,18 +369,30 @@ def _tbd_lists(block):
         i += 1
         parts = [value]
         block_scalar = bool(re.match(r"^[|>](?:[+-]?\d*|\d*[+-]?)$", value))
+        # The value is fed to the flow scanner once, line by line, never re-joined and
+        # re-scanned per continuation line. The head character is the first character of the
+        # stripped joined value, tracked as lines arrive: the value itself is stripped, every
+        # continuation is stripped and nonblank, and a leading separator newline opens a quote
+        # exactly where the stripped text would, so the scanner and the head answer what the
+        # whole joined text answered.
+        scan = _FlowScan()
+        scan.feed(value)
+        head = value[:1]
         while i < len(lines):
             deeper = len(lines[i]) - len(lines[i].lstrip(" ")) > key_indent
-            if not deeper and (block_scalar or not _flow_open("\n".join(parts))):
+            if not deeper and (block_scalar or not scan.is_open()):
                 break
-            joined = "\n".join(parts).strip()
-            if deeper and not block_scalar and joined[:1] and joined[:1] in "[{\'\"" and not _flow_open(joined):
+            if deeper and not block_scalar and head and head in "[{'\"" and not scan.is_open():
                 # Content under a flow list, mapping, or quoted scalar already closed is no
                 # continuation this grammar can place, a section spelling included.
                 return None
-            parts.append(lines[i].strip())
+            stripped = lines[i].strip()
+            parts.append(stripped)
+            scan.feed("\n" + stripped)
+            if not head:
+                head = stripped[:1]
             i += 1
-        if not block_scalar and _flow_open("\n".join(parts)):
+        if not block_scalar and scan.is_open():
             return None  # an unclosed flow or quoted value places nothing after it
         if key not in _TBD_KEYS:
             continue
@@ -286,8 +407,13 @@ def _tbd_lists(block):
             continue
         body = text[1:end - 1]
         entries, cur, j, nested = [], "", 0, False
+        if "'" not in body and '"' not in body:
+            # No quote anywhere: the loop below could only split on commas and note a nested
+            # opener, so that is what is done, whole, with no entry read any differently.
+            entries, nested, j = body.split(","), "[" in body or "{" in body, len(body)
+            cur = None
         while j < len(body):
-            if _quote_starts(body, j):
+            if body[j] in "'\"" and _quote_starts(body, j):
                 stop = _skip_quoted(body, j)
                 cur += body[j:stop]
                 j = stop
@@ -300,7 +426,8 @@ def _tbd_lists(block):
             else:
                 cur += body[j]
             j += 1
-        entries.append(cur)
+        if cur is not None:
+            entries.append(cur)
         clean = []
         for e in entries:
             e = e.strip()
@@ -321,9 +448,12 @@ def _strip_stub_comments(text):
     unquoted apostrophe earlier on a line cannot keep the comment after it."""
     out = []
     for line in text.splitlines():
+        if "#" not in line:
+            out.append(line.rstrip())  # no hash, so no comment can start on this line
+            continue
         cut, i = len(line), 0
         while i < len(line):
-            if _quote_starts(line, i):
+            if line[i] in "'\"" and _quote_starts(line, i):
                 i = _skip_quoted(line, i)
                 continue
             if line[i] == "#" and (i == 0 or line[i - 1] in " \t"):
@@ -386,6 +516,9 @@ def sdk_tokens(sdk):
             if not f.endswith('.tbd'):
                 continue
             stubs += 1
+            _check_deadline(f'reading SDK stub {stubs}')
+            if stubs % 500 == 0:
+                print(f'  progress: reading SDK stub {stubs}, {len(toks)} exported symbols so far', flush=True)
             path = os.path.join(root, f)
             with open(path, errors='replace') as fh:
                 raw = fh.read()
@@ -542,21 +675,65 @@ def sdk_tokens(sdk):
                             toks.add(f'_OBJC_EHTYPE_$_{e}')
                         else:
                             toks.add(e)
+            # After each stub whole, the last one included: a stub parse that crossed the
+            # deadline fails here, never carries its tokens into a later CLEAR.
+            _check_deadline(f'after reading SDK stub {stubs}')
+    _check_deadline('after reading the SDK stubs')
     return toks, stubs
 
 def in_sdk(sym, toks):
     return sym in toks
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # A refused command line is a gate failure with a report where the path is known,
+        # never a bare argparse exit with no record.
+        raise SystemExit(f'FAIL CLOSED: the symbol check command line was refused: {message}')
+
+
 def _main_inner():
-    ap = argparse.ArgumentParser()
+    argv = sys.argv[1:]
+    lines = []
+    # The report path is read first, in either spelling, so every refusal below can write it.
+    for i, arg in enumerate(argv):
+        if arg == '--report' and i + 1 < len(argv):
+            _STATE.update(report=argv[i + 1], lines=lines)
+        elif arg.startswith('--report='):
+            _STATE.update(report=arg.split('=', 1)[1], lines=lines)
+    _STATE.setdefault('lines', lines)
+    # A deadline value standing after its flag is joined to it, so a spelling beginning with
+    # a dash, -inf included, is read as the value it is and refused by the bound below,
+    # never mistaken for another option.
+    joined, i = [], 0
+    while i < len(argv):
+        if argv[i] == '--deadline-seconds' and i + 1 < len(argv):
+            joined.append(f'--deadline-seconds={argv[i + 1]}')
+            i += 2
+        else:
+            joined.append(argv[i])
+            i += 1
+    ap = _Parser()
     ap.add_argument('ipa')
     ap.add_argument('--sdk', default=None)
     ap.add_argument('--report', default=None)
-    a = ap.parse_args()
-    sdk = a.sdk or run(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path']).strip()
-    lines = []
+    # Read as text, not argparse float: an invalid spelling must fail closed with the report
+    # file written where the report path is known, not as an argparse exit with no record.
+    ap.add_argument('--deadline-seconds', default=OVERALL_DEADLINE_SECONDS)
+    a = ap.parse_args(joined)
     _STATE.update(report=a.report, lines=lines)
-    say = lambda s='': (print(s), lines.append(s))
+    try:
+        deadline_seconds = float(a.deadline_seconds)
+    except (TypeError, ValueError, OverflowError):
+        raise SystemExit(
+            f'FAIL CLOSED: the overall time bound {a.deadline_seconds!r} is not a positive '
+            f'number of seconds at or under {OVERALL_DEADLINE_SECONDS}'
+        )
+    _bound(deadline_seconds, OVERALL_DEADLINE_SECONDS, 'overall time')
+    _STATE.update(deadline=time.monotonic() + deadline_seconds)
+    # Flushed, every line: a pipe block buffers plain print, so a long check can show no
+    # output at all until it ends, as the December 15, 2026 run showed none for 58 minutes.
+    say = lambda s='': (print(s, flush=True), lines.append(s))
+    sdk = a.sdk or run(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path']).strip()
 
     def fail(message):
         say(f'RESULT: FAIL CLOSED. {message}')
@@ -576,6 +753,7 @@ def _main_inner():
             z.extractall(work)
     except (OSError, zipfile.BadZipFile) as err:
         return fail(f'the IPA cannot be read as a zip archive: {err}')
+    _check_deadline('after extracting the IPA')
     # Exactly one app anywhere, and it is the named LabelLeaf app. Identity, bundle and symbols
     # must all come from this same app; directory listing order never picks one.
     app_paths = set()
@@ -615,15 +793,21 @@ def _main_inner():
     executable = os.path.join(app, 'LabelLeaf')
     if not is_macho(executable):
         return fail('the LabelLeaf executable inside Payload/LabelLeaf.app is not a Mach-O binary')
+    _check_deadline('after reading the app identity')
 
+    say('Reading the shipped binaries, one file call per file and one nm call per binary each way.')
     bins = []  # (label, path)
     for root, _, files in os.walk(app):
         for f in sorted(files):
             p = os.path.join(root, f)
+            _check_deadline('walking the shipped app')
             if os.path.islink(p) or '_CodeSignature' in p:
+                _check_deadline('after walking a shipped file')
                 continue
             if is_macho(p):
                 bins.append((os.path.relpath(p, app), p))
+            _check_deadline('after walking a shipped file')
+    _check_deadline('after walking the shipped app')
     bins.sort()
     say(f'Mach-O binaries checked: {len(bins)}')
     if len(bins) < 1 or executable not in [p for _, p in bins]:
@@ -633,6 +817,8 @@ def _main_inner():
     alias_owner = {}  # name -> the one shipped binary that may answer to it
     all_defined = set()
     for rel, p in bins:
+        _check_deadline(f'reading defined symbols of {rel}')
+        print(f'  progress: defined symbols, {rel}', flush=True)
         d = parse_defined(run(['nm', '-m', '-g', '-U', '-arch', 'arm64', p]), p)
         if not d:
             return fail(f'nm parsed no defined external symbols for {rel}')
@@ -658,11 +844,15 @@ def _main_inner():
             alias_owner[alias] = rel
             defined[alias] = d
         all_defined |= d
+        _check_deadline(f'after reading defined symbols of {rel}')
+    _check_deadline('after reading the defined symbols')
     say(f'Defined external symbols parsed: {len(all_defined)}')
     if not all_defined:
         return fail('no defined external symbols were parsed from the shipped binaries')
 
+    say('Reading the SDK text stubs, every stub, every placed export list.')
     toks, stubs = sdk_tokens(sdk)
+    _check_deadline('after the SDK stub phase')
     say(f'SDK text stubs read: {stubs}')
     say(f'SDK exported symbols loaded: {len(toks)}')
     if stubs < 1 or not toks:
@@ -671,6 +861,8 @@ def _main_inner():
     total = 0
     special = 0
     for rel, p in bins:
+        _check_deadline(f'resolving undefined symbols of {rel}')
+        print(f'  progress: undefined symbols, {rel}', flush=True)
         undefined = parse_undefined(run(['nm', '-m', '-u', '-arch', 'arm64', p]), p)
         if not undefined:
             return fail(f'nm parsed no undefined lines for {rel}')
@@ -704,6 +896,8 @@ def _main_inner():
             if sym in all_defined or in_sdk(sym, toks):
                 continue
             bad.append((rel, sym, lib))
+        _check_deadline(f'after resolving undefined symbols of {rel}')
+    _check_deadline('after resolving the undefined symbols')
     say(f'Strong undefined symbols examined: {total}')
     say(f'Flat namespace or dynamically looked up strong references, each resolved, none skipped: {special}')
     if total < 1:
@@ -722,11 +916,18 @@ def _main_inner():
             say(f'  {rel}: {sym} (expected in {lib})')
         result = 1
     else:
+        # Immediately before CLEAR: no phase above, however it ended, can carry an expired
+        # check into this line.
+        _check_deadline('immediately before the CLEAR result')
         say('RESULT: CLEAR. Every strong undefined symbol resolves as the loader binds it: a named shipped binary defines its own, a named system library is in the SDK export lists, and flat namespace, dynamically looked up, and unnamed references resolve in the shipped binaries or the SDK lists. SDK evidence is stub list presence, not per library or reexport proof.')
         result = 0
     if a.report:
         with open(a.report, 'w') as fh:
             fh.write('\n'.join(lines) + '\n')
+    if result == 0:
+        # And before the success return itself. If the deadline crossed while the report was
+        # written, main rewrites that report as a failure with no CLEAR line in it.
+        _check_deadline('immediately before the success return')
     return result
 
 
@@ -741,12 +942,14 @@ def main():
         message = str(err.code)
     except Exception as err:  # never a traceback read as a pass, and never no record
         message = f'FAIL CLOSED: {type(err).__name__}: {err}'
-    print(message)
-    lines = _STATE.get('lines', [])
+    print(message, flush=True)
+    # A failure report never carries a CLEAR line, even one written just before the deadline
+    # check that refused the success return. No mixed report leaves this process.
+    lines = [line for line in _STATE.get('lines', []) if not line.startswith('RESULT: CLEAR.')]
     if message not in lines:
         lines.append(message)
     lines.append('RESULT: FAIL CLOSED. See the failure above; no symbol claim is made for this artifact.')
-    print(lines[-1])
+    print(lines[-1], flush=True)
     if _STATE.get('report'):
         with open(_STATE['report'], 'w') as fh:
             fh.write('\n'.join(lines) + '\n')

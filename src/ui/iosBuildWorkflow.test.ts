@@ -424,6 +424,11 @@ describe("the hash step cannot mask a missing IPA", () => {
       if (name !== opts.omit) writeFileSync(join(dir, "report", name), `${name} contents\n`);
     }
     if (opts.ipa !== null) writeFileSync(join(dir, "LabelLeaf.ipa"), opts.ipa ?? "fake ipa bytes\n");
+    // Repair17: the hash step binds the gated IPA to the ungated hash taken before the gate,
+    // so the fixture writes that one line for the bytes above, as the ungated step would have.
+    mkdirSync(join(dir, "ungated"), { recursive: true });
+    writeFileSync(join(dir, "ungated", "UNGATED-SHA256SUMS.txt"),
+      `${createHash("sha256").update(opts.ipa ?? "fake ipa bytes\n").digest("hex")}  LabelLeaf.ipa\n`);
     return { RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: join(dir, "summary.md") };
   }
 

@@ -1,12 +1,20 @@
 name: iOS Build and Upload
 
+# Manual only. Upload is off by default. Every run is auditable from the artifacts alone: the exact IPA,
+# its identity, the symbol report, the bundle report and the hashes are saved together, with or without an
+# upload. The store build number is an input, never a hard coded fact: the desk reads the highest iOS
+# build number in App Store Connect and passes it, and the source must be higher before anything builds.
+
 on:
   workflow_dispatch:
     inputs:
+      store_build_number:
+        description: "Highest iOS build number the desk read in App Store Connect; the source build number must be higher"
+        required: true
+        type: string
       build_number:
         description: "Build number (CFBundleVersion); must match ios.buildNumber in app.json"
         required: true
-        default: "2"
         type: string
       upload:
         description: "Upload to App Store Connect once the symbol gate passes (off = build and gate only)"
@@ -36,7 +44,10 @@ jobs:
         run: |
           set -euo pipefail
           # Only plain release installs such as Xcode_26.1.app. Beta and RC installs are skipped.
-          XCODE_APP="$(ls -d /Applications/Xcode_*.app | grep -E '^/Applications/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -n 1)"
+          # The `|| true` is only for the search pipeline: a missing glob or no grep match under
+          # pipefail would otherwise end the step before the plain message below. An empty result
+          # still fails closed there.
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '^/Applications/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -n 1 || true)"
           if [ -z "$XCODE_APP" ]; then
             echo "No stable Xcode install found on this image" >&2
             exit 1
@@ -44,7 +55,16 @@ jobs:
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           echo "Selected: $XCODE_APP"
           xcodebuild -version
-          MAJOR="$(xcodebuild -version | head -n 1 | sed -E 's/^Xcode ([0-9]+).*/\1/')"
+          # Never pipe into head or grep -q under pipefail: they close the pipe early, a
+          # producer that writes again dies on SIGPIPE, and the step exits 141 on a race.
+          # Read the whole output into its own assignment, then take the first line in shell.
+          VERSION_OUTPUT="$(xcodebuild -version)"
+          VERSION_LINE="${VERSION_OUTPUT%%$'\n'*}"
+          MAJOR="$(printf '%s\n' "$VERSION_LINE" | sed -nE 's/^Xcode ([0-9]+).*/\1/p')"
+          if [ -z "$MAJOR" ]; then
+            echo "::error::could not read the Xcode major version from: $VERSION_LINE" >&2
+            exit 1
+          fi
           if [ "$MAJOR" -lt 27 ]; then
             echo "::error::Xcode $MAJOR selected; expo-modules-jsi needs Xcode 27 or newer" >&2
             exit 1
@@ -72,22 +92,76 @@ jobs:
 
       - name: Record Expo package alignment
         run: |
-          set -uo pipefail
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          OUT="$RUNNER_TEMP/report/expo-versions.txt"
+          # Each version read is its own assignment under errexit, never a command substitution
+          # inside printf or test, where a failing node read would leave the outer command to
+          # decide the status. A missing or unreadable package fails this step, and so does a
+          # package.json with no plain version string: node printing undefined at exit 0 can never
+          # be recorded as a report only version.
+          read_version() {
+            node -e 'const v = require(process.argv[1]).version; if (typeof v !== "string" || !/^[0-9][0-9A-Za-z.+-]*$/.test(v)) { console.error("no plain version in " + process.argv[1]); process.exit(1); } console.log(v);' "$1"
+          }
+          EXPO_VERSION="$(read_version ./node_modules/expo/package.json)"
+          EXPO_MODULES_CORE_VERSION="$(read_version ./node_modules/expo-modules-core/package.json)"
+          EXPO_MODULES_JSI_VERSION="$(read_version ./node_modules/expo-modules-jsi/package.json)"
+          EXPO_FILE_SYSTEM_VERSION="$(read_version ./node_modules/expo-file-system/package.json)"
+          REACT_NATIVE_VERSION="$(read_version ./node_modules/react-native/package.json)"
+          # The block is written to a file first and only then added to the summary. It is not a
+          # compound piped to tee, because Bash ignores errexit inside a compound that is not the
+          # last command in a pipeline. Every package listed is either asserted below against a
+          # pinned expectation or labeled report only in the output itself.
           {
             echo "### Expo package versions"
             echo '```'
-            for P in expo expo-modules-core expo-modules-jsi expo-file-system react-native; do
-              printf '%-18s %s\n' "$P" "$(node -p "require('./node_modules/$P/package.json').version")"
-            done
+            printf '%-18s %s (report only)\n' "expo" "$EXPO_VERSION"
+            printf '%-18s %s (asserted: 58.0.30)\n' "expo-modules-core" "$EXPO_MODULES_CORE_VERSION"
+            printf '%-18s %s (report only)\n' "expo-modules-jsi" "$EXPO_MODULES_JSI_VERSION"
+            printf '%-18s %s (report only)\n' "expo-file-system" "$EXPO_FILE_SYSTEM_VERSION"
+            printf '%-18s %s (asserted: 0.88.1)\n' "react-native" "$REACT_NATIVE_VERSION"
             echo '```'
-            echo "### npx expo install --check"
+            echo "### npx expo install --check (report only, intentional)"
             echo '```'
-            # Reports only: it exits non-zero whenever a newer SDK 58 patch exists.
+            echo "Report only, intentional: this check exits non-zero whenever a newer SDK 58 patch exists, so its exit code is recorded and never gates the build."
             if CI=1 npx expo install --check 2>&1; then echo "(exit 0)"; else echo "(exit $?)"; fi
             echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(node -p "require('./node_modules/react-native/package.json').version")" = "0.88.1"
-          test "$(node -p "require('./node_modules/expo-modules-core/package.json').version")" = "58.0.30"
+          } > "$OUT"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$OUT"
+          if [ "$REACT_NATIVE_VERSION" != "0.88.1" ]; then
+            echo "::error::react-native is $REACT_NATIVE_VERSION, expected the pinned 0.88.1" >&2
+            exit 1
+          fi
+          if [ "$EXPO_MODULES_CORE_VERSION" != "58.0.30" ]; then
+            echo "::error::expo-modules-core is $EXPO_MODULES_CORE_VERSION, expected the pinned 58.0.30" >&2
+            exit 1
+          fi
+
+      - name: Guard the store build number and the source (fail closed)
+        env:
+          STORE_BUILD_NUMBER: ${{ inputs.store_build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          case "$STORE_BUILD_NUMBER" in
+            ''|*[!0-9]*)
+              echo "::error::store_build_number must be the whole number the desk read in App Store Connect" >&2
+              exit 1 ;;
+          esac
+          # The source build number must be higher than the store's. No number is assumed anywhere.
+          bash scripts/ios-source-verify.sh "$STORE_BUILD_NUMBER" 2>&1 | tee "$RUNNER_TEMP/report/source-check.txt"
+          {
+            echo '### iOS source check'
+            echo '```'
+            cat "$RUNNER_TEMP/report/source-check.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Typecheck and the full test suite, before prebuild
+        # The script runs each command as its own pipeline to tee, so a failing typecheck or a failing
+        # test fails this step. A later echo cannot hide either one. Raw output goes to the log, the
+        # step summary and the report folder.
+        run: bash scripts/run-test-gate.sh "$RUNNER_TEMP/report"
 
       - name: Expo prebuild (iOS)
         env:
@@ -112,7 +186,12 @@ jobs:
             echo "::error::build_number $BUILD_NUMBER does not match ios.buildNumber $CONFIGURED in app.json" >&2
             exit 1
           fi
-          PLIST="$(ls ios/*/Info.plist | head -n 1)"
+          PLIST_COUNT="$(ls ios/*/Info.plist 2>/dev/null | wc -l | tr -d ' ' || true)"
+          if [ "$PLIST_COUNT" != "1" ]; then
+            echo "::error::expected one generated app Info.plist, found $PLIST_COUNT" >&2
+            exit 1
+          fi
+          PLIST="$(ls ios/*/Info.plist)"
           echo "Info.plist: $PLIST"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST"
           ACTUAL="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")"
@@ -160,7 +239,12 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security import "$CERT_PATH" -P "$DIST_CERT_PASSWORD" -A -f pkcs12 -k "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          # Its own assignment: a command substitution in the argument list would let a failing
+          # keychain list read pass unnoticed behind the outer command.
+          EXISTING_KEYCHAINS="$(security list-keychains -d user | tr -d '"')"
+          # Word splitting is intended here: each existing keychain path is its own argument.
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $EXISTING_KEYCHAINS
           rm -f "$CERT_PATH"
 
           security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -c "Apple Distribution" \
@@ -251,22 +335,56 @@ jobs:
           rm -f "$PROFILE_PATH" "$PROFILE_PLIST"
           echo "Installed profile: $ACTUAL_NAME"
 
+      - name: Scope manual signing to the app target configurations only
+        run: |
+          set -euo pipefail
+          # `|| true` only so a missing project reaches the plain count message below, which fails.
+          COUNT="$(ls -d ios/*.xcodeproj 2>/dev/null | wc -l | tr -d ' ' || true)"
+          if [ "$COUNT" != "1" ]; then
+            echo "::error::expected one generated Xcode project, found $COUNT" >&2
+            exit 1
+          fi
+          PROJECT="$(ls -d ios/*.xcodeproj)/project.pbxproj"
+          # The profile, the manual style, the identity and the team go on the app configurations only.
+          # Swift package and framework targets never receive the app profile. The script fails closed
+          # unless the app configurations are exactly one Debug and one Release.
+          npx tsx scripts/ios-signing-scope.ts \
+            --project "$PROJECT" \
+            --bundle-id "$BUNDLE_ID" \
+            --profile "$PROFILE_NAME" \
+            --team "$TEAM_ID" \
+            --report "$RUNNER_TEMP/report/signing-scope.txt" \
+            2>&1 | tee "$RUNNER_TEMP/report/signing-scope.log"
+          {
+            echo '### Signing scope'
+            echo '```'
+            cat "$RUNNER_TEMP/report/signing-scope.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Archive
         run: |
           set -euo pipefail
-          WORKSPACE="$(ls -d ios/*.xcworkspace | head -n 1)"
+          WORKSPACE_COUNT="$(ls -d ios/*.xcworkspace 2>/dev/null | wc -l | tr -d ' ' || true)"
+          if [ "$WORKSPACE_COUNT" != "1" ]; then
+            echo "::error::expected one generated Xcode workspace, found $WORKSPACE_COUNT" >&2
+            exit 1
+          fi
+          WORKSPACE="$(ls -d ios/*.xcworkspace)"
           SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
           echo "Workspace: $WORKSPACE  Scheme: $SCHEME"
+          # The global command line is free of the four scoped signing settings: no profile, no
+          # signing style, no team and no identity. Those live on the app configurations in the
+          # project, so no other target inherits the app profile. The one signing related flag
+          # that is on this line is OTHER_CODE_SIGN_FLAGS, naming the temporary keychain. The
+          # profile name and the team id do appear in the signing report, the run log and the
+          # saved artifact; they are identifiers, not credential values.
           xcodebuild archive \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/LabelLeaf.xcarchive" \
-            CODE_SIGN_STYLE=Manual \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
             OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN_PATH" \
             -quiet 2>&1 | tee "$RUNNER_TEMP/archive.log"
 
@@ -303,8 +421,16 @@ jobs:
             -exportPath "$RUNNER_TEMP/export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -quiet 2>&1 | tee "$RUNNER_TEMP/export.log"
-          IPA="$(ls "$RUNNER_TEMP"/export/*.ipa | head -n 1)"
-          echo "IPA_PATH=$IPA" >> "$GITHUB_ENV"
+          # `|| true` only so a missing export folder reaches the plain count message below.
+          IPA_COUNT="$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa' 2>/dev/null | wc -l | tr -d ' ' || true)"
+          if [ "$IPA_COUNT" != "1" ]; then
+            echo "::error::expected exactly one exported IPA, found $IPA_COUNT" >&2
+            exit 1
+          fi
+          IPA="$(find "$RUNNER_TEMP/export" -maxdepth 1 -name '*.ipa')"
+          # One fixed path, so the artifact step cannot pick up an older file.
+          cp "$IPA" "$RUNNER_TEMP/LabelLeaf.ipa"
+          echo "IPA_PATH=$RUNNER_TEMP/LabelLeaf.ipa" >> "$GITHUB_ENV"
           echo "Exported: $IPA"
 
       - name: Confirm finished IPA identity
@@ -314,15 +440,42 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/report" "$RUNNER_TEMP/plist"
           unzip -q -o "$IPA_PATH" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/plist"
-          PLIST="$(ls "$RUNNER_TEMP"/plist/Payload/*.app/Info.plist)"
+          PLIST_COUNT="$(ls "$RUNNER_TEMP"/plist/Payload/*.app/Info.plist 2>/dev/null | wc -l | tr -d ' ' || true)"
+          if [ "$PLIST_COUNT" != "1" ]; then
+            echo "::error::expected exactly one app Info.plist in the IPA, found $PLIST_COUNT" >&2
+            exit 1
+          fi
+          PLIST="$RUNNER_TEMP/plist/Payload/LabelLeaf.app/Info.plist"
+          if [ ! -s "$PLIST" ]; then
+            echo "::error::the one IPA app is not Payload/LabelLeaf.app" >&2
+            exit 1
+          fi
           VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")"
           ACTUAL_BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")"
           IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$PLIST")"
-          echo "bundle $IDENTIFIER version $VERSION build $ACTUAL_BUILD" | tee "$RUNNER_TEMP/report/identity.txt"
+          # The bundle and symbol gates name the LabelLeaf executable, so the finished plist
+          # itself must name it too. A decoy file of that name beside another executable fails.
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$PLIST")"
+          echo "bundle $IDENTIFIER version $VERSION build $ACTUAL_BUILD executable $EXECUTABLE" | tee "$RUNNER_TEMP/report/identity.txt"
           test "$IDENTIFIER" = "$BUNDLE_ID"
+          test "$EXECUTABLE" = "LabelLeaf"
           EXPECTED_VERSION="$(node -p "require('./app.json').expo.version")"
           test "$VERSION" = "$EXPECTED_VERSION"
           test "$ACTUAL_BUILD" = "$BUILD_NUMBER"
+          # Device family on the finished IPA itself, not only on the simulator build:
+          # exactly iPhone, family 1, from this same plist.
+          npx tsx scripts/ios-device-family.ts --plist "$PLIST" --report "$RUNNER_TEMP/report/device-family.txt"
+
+      - name: Assert exactly one nonempty embedded JavaScript bundle
+        run: |
+          set -euo pipefail
+          npx tsx scripts/ipa-bundle-gate.ts "$IPA_PATH" --report "$RUNNER_TEMP/report/bundle-check.txt"
+          {
+            echo '### Embedded JavaScript bundle'
+            echo '```'
+            cat "$RUNNER_TEMP/report/bundle-check.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Symbol check on the finished IPA (gate)
         run: |
@@ -336,13 +489,73 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Save LabelLeaf build report
-        if: always()
+      - name: Write the hash file beside the IPA
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if [ ! -s LabelLeaf.ipa ]; then
+            echo "::error::LabelLeaf.ipa is missing or empty at hash time" >&2
+            exit 1
+          fi
+          # Every report but one must be nonempty before it is hashed. The one exception is named:
+          # report/typecheck.txt, because a passing tsc prints nothing, and tests-gate.txt records
+          # its exit code. An empty report anywhere else is a missing record, never a hash.
+          for REPORT in report/expo-versions.txt report/identity.txt report/bundle-check.txt \
+            report/symbol-check.txt report/source-check.txt report/tests.txt \
+            report/tests-summary.md report/tests-gate.txt report/signing-scope.txt \
+            report/signing-scope.log report/device-family.txt; do
+            if [ ! -s "$REPORT" ]; then
+              echo "::error::$REPORT is missing or empty at hash time" >&2
+              exit 1
+            fi
+          done
+          # One shasum command naming the IPA and every report, written to the file first. Never a
+          # brace compound piped to tee: Bash ignores errexit inside a compound that is not the
+          # last command in a pipeline, and pipefail would see only the last shasum, so a missing
+          # IPA with reports present used to pass. One command fails if any named file is missing.
+          shasum -a 256 LabelLeaf.ipa report/expo-versions.txt report/identity.txt \
+            report/bundle-check.txt report/symbol-check.txt report/source-check.txt \
+            report/typecheck.txt report/tests.txt report/tests-summary.md report/tests-gate.txt \
+            report/signing-scope.txt report/signing-scope.log report/device-family.txt > report/SHA256SUMS.txt
+          cat report/SHA256SUMS.txt
+          {
+            echo '### Hashes'
+            echo '```'
+            cat report/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Assert the IPA is present and nonempty before saving the artifact
+        run: |
+          set -euo pipefail
+          # The artifact chain itself asserts this, immediately before the save. The hash step and
+          # the earlier identity, bundle and symbol steps do not substitute for it: a file that
+          # went missing or was emptied after them must still stop a reports only artifact.
+          if [ ! -s "$RUNNER_TEMP/LabelLeaf.ipa" ]; then
+            echo "::error::LabelLeaf.ipa is missing or empty, so no artifact is saved" >&2
+            exit 1
+          fi
+          if [ ! -s "$RUNNER_TEMP/report/SHA256SUMS.txt" ]; then
+            echo "::error::report/SHA256SUMS.txt is missing or empty, so no artifact is saved" >&2
+            exit 1
+          fi
+          # Re-run the hash check itself, so the saved IPA and reports are proved byte identical
+          # to the hashed files, not merely present and nonempty after a swap.
+          cd "$RUNNER_TEMP"
+          shasum -a 256 -c report/SHA256SUMS.txt
+
+      - name: Save the exact IPA with its reports and hashes
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: labelleaf-build-${{ inputs.build_number }}-report
-          path: ${{ runner.temp }}/report/
-          if-no-files-found: ignore
+          # The IPA is saved on every successful build, upload or not. `if-no-files-found: error`
+          # only fires when no file matches at all, so it is not the chain. The chain is the
+          # single shasum above, the nonempty report assert, and the hash re-check immediately before this step.
+          name: labelleaf-build-${{ inputs.build_number }}
+          path: |
+            ${{ runner.temp }}/LabelLeaf.ipa
+            ${{ runner.temp }}/report/
+          if-no-files-found: error
 
       - name: Upload to App Store Connect
         if: inputs.upload
@@ -370,6 +583,8 @@ jobs:
           path: |
             ${{ runner.temp }}/archive.log
             ${{ runner.temp }}/export.log
+            ${{ runner.temp }}/report/signing-scope.log
+            ${{ runner.temp }}/report/
           if-no-files-found: ignore
 
       - name: Clean up signing material

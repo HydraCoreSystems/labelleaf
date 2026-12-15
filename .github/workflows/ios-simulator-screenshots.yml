@@ -1,0 +1,262 @@
+name: iOS Simulator Screenshots
+
+# Manual only. Builds Release from the exact source, then captures five screens on an iPhone simulator:
+# first launch, Settings at the top, Settings scrolled to the plan card (02b-settings-plan), the paywall
+# reached through its real route, and the paywall scrolled past its first screen. No sample data, no test
+# hook, no fake product, no typed price, no invented entitlement.
+#
+# What the simulator store actually does, and whether the paywall reaches its store failure card or a
+# real store answer in time, is unproved until a real capture exists and a person has looked at it. This
+# workflow does not claim the failure card is shown. The identity rules live in scripts/screenshot-gate.ts
+# and the capture order in scripts/ios-simulator-shots.sh; no comment here stands in for those rules or
+# for a real dump, a real swipe, or a looked at image.
+#
+# The scrolled captures need a real swipe, and every capture needs its accessibility tree. simctl can do
+# neither, so idb and its companion are installed and version checked before the build starts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Build number; must match ios.buildNumber in app.json"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  BUNDLE_ID: com.gatheringmoss.labelleaf
+  SHOT_DEVICE_NAME: LabelLeaf Shots
+
+jobs:
+  screenshots:
+    # Same Xcode floor as the release build: expo-modules-jsi needs Xcode 27 or newer.
+    runs-on: xcode-27
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest stable Xcode on the image
+        run: |
+          set -euo pipefail
+          # The `|| true` is only for the search pipeline: a missing glob or no grep match under
+          # pipefail would otherwise end the step before the plain message below. An empty result
+          # still fails closed there.
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '^/Applications/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -n 1 || true)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "No stable Xcode install found on this image" >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          echo "Selected: $XCODE_APP"
+          xcodebuild -version
+          # Never pipe into head or grep -q under pipefail: they close the pipe early, a
+          # producer that writes again dies on SIGPIPE, and the step exits 141 on a race.
+          # Read the whole output into its own assignment, then take the first line in shell.
+          VERSION_OUTPUT="$(xcodebuild -version)"
+          VERSION_LINE="${VERSION_OUTPUT%%$'\n'*}"
+          MAJOR="$(printf '%s\n' "$VERSION_LINE" | sed -nE 's/^Xcode ([0-9]+).*/\1/p')"
+          if [ -z "$MAJOR" ]; then
+            echo "::error::could not read the Xcode major version from: $VERSION_LINE" >&2
+            exit 1
+          fi
+          if [ "$MAJOR" -lt 27 ]; then
+            echo "::error::Xcode $MAJOR selected; expo-modules-jsi needs Xcode 27 or newer" >&2
+            exit 1
+          fi
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies from the lockfile, nothing reused
+        run: |
+          set -euo pipefail
+          rm -rf node_modules ios
+          npm ci
+
+      - name: Typecheck and the full test suite, before prebuild
+        # The same gate the release build uses: each command is its own pipeline, so either failure
+        # fails this step.
+        run: bash scripts/run-test-gate.sh "$RUNNER_TEMP/report"
+
+      - name: Install the swipe and accessibility tools, and prove them
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          # One tap, one formula: it installs the companion and the python client together. Plainly:
+          # idb is unpinned here and the whole meta/fb tap is trusted. The tap, trust and
+          # meta/fb/idb lines matching current guidance prove the formula name, not this runner,
+          # not the companion behavior under Xcode 27, and not any dump shape or swipe. No pin is
+          # claimed because no runner proved one is available.
+          brew tap meta/fb
+          brew trust meta/fb
+          brew install meta/fb/idb
+          # Every version and path check is its own assignment under errexit, so a missing tool or
+          # a version command that exits non-zero fails here, before the long build, instead of
+          # echoing past it. Empty output fails too.
+          IDB_VERSION="$(idb --version)"
+          IDB_COMPANION_VERSION="$(idb_companion --version)"
+          IDB_PATH="$(command -v idb)"
+          IDB_COMPANION_PATH="$(command -v idb_companion)"
+          if [ -z "$IDB_VERSION" ] || [ -z "$IDB_COMPANION_VERSION" ] || [ -z "$IDB_PATH" ] || [ -z "$IDB_COMPANION_PATH" ]; then
+            echo "::error::idb or idb_companion gave an empty version or path" >&2
+            exit 1
+          fi
+          {
+            echo "idb version: $IDB_VERSION"
+            echo "idb_companion version: $IDB_COMPANION_VERSION"
+            echo "idb path: $IDB_PATH"
+            echo "idb_companion path: $IDB_COMPANION_PATH"
+            echo "pinned: no. The meta/fb tap is trusted as a whole, and these are the exact versions that ran."
+          } > "$RUNNER_TEMP/report/idb-versions.txt"
+          cat "$RUNNER_TEMP/report/idb-versions.txt"
+
+      - name: Expo prebuild (iOS)
+        env:
+          CI: "1"
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Pod install
+        working-directory: ios
+        run: pod install
+
+      - name: Create and boot one fresh iPhone simulator
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          # pipefail makes a failing boot script fail this assignment, tail or no tail. The script
+          # records the exact device type, runtime and selection rule it used, and that record is
+          # saved with the artifact.
+          UDID="$(bash scripts/ios-simulator-boot.sh "$SHOT_DEVICE_NAME" "$RUNNER_TEMP/report/simulator.txt" | tail -n 1)"
+          if [ -z "$UDID" ]; then
+            echo "::error::the boot script printed no simulator UDID" >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/report/simulator.txt"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "Simulator: $UDID"
+
+      - name: Build Release for the simulator from this exact source
+        run: |
+          set -euo pipefail
+          WORKSPACE_COUNT="$(ls -d ios/*.xcworkspace 2>/dev/null | wc -l | tr -d ' ' || true)"
+          if [ "$WORKSPACE_COUNT" != "1" ]; then
+            echo "::error::expected one generated Xcode workspace, found $WORKSPACE_COUNT" >&2
+            exit 1
+          fi
+          WORKSPACE="$(ls -d ios/*.xcworkspace)"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          echo "Workspace: $WORKSPACE  Scheme: $SCHEME"
+          # Simulator builds need no signing material. Nothing here touches a keychain or a profile.
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            -quiet 2>&1 | tee "$RUNNER_TEMP/build.log"
+          # `|| true` only so a missing products folder reaches the plain count message below.
+          APPS="$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -iname '*.app' 2>/dev/null | wc -l | tr -d ' ' || true)"
+          if [ "$APPS" != "1" ]; then
+            echo "::error::expected exactly one built app, found $APPS" >&2
+            exit 1
+          fi
+          APP="$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -iname '*.app')"
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+          echo "Built: $APP"
+
+      - name: Confirm the built app identity, iPhone only
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          PLIST="$APP_PATH/Info.plist"
+          IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$PLIST")"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")"
+          BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")"
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$PLIST")"
+          echo "bundle $IDENTIFIER version $VERSION build $BUILD executable $EXECUTABLE" \
+            | tee "$RUNNER_TEMP/report/app-identity.txt"
+          test "$IDENTIFIER" = "$BUNDLE_ID"
+          test "$EXECUTABLE" = "LabelLeaf"
+          # Its own assignment, never a substitution inside test.
+          EXPECTED_VERSION="$(node -p "require('./app.json').expo.version")"
+          test "$VERSION" = "$EXPECTED_VERSION"
+          # Direct app.json cross check, never indirect through prebuild: the input must equal
+          # ios.buildNumber in app.json, and the built plist must equal both.
+          case "$BUILD_NUMBER" in
+            ''|*[!0-9]*) echo "build_number must be a positive integer" >&2; exit 1 ;;
+          esac
+          CONFIGURED="$(node -p "require('./app.json').expo.ios.buildNumber")"
+          if [ "$CONFIGURED" != "$BUILD_NUMBER" ]; then
+            echo "::error::build_number $BUILD_NUMBER does not match ios.buildNumber $CONFIGURED in app.json" >&2
+            exit 1
+          fi
+          test "$BUILD" = "$BUILD_NUMBER"
+          # supportsTablet is false, so the app must be iPhone only: family 1 and nothing else.
+          # UIDeviceFamily is a plist array. PlistBuddy prints it as "Array {", the values, "}", so a
+          # line count never equals the element count. The script reads the element list instead.
+          npx tsx scripts/ios-device-family.ts --plist "$PLIST" --report "$RUNNER_TEMP/report/device-family.txt"
+
+      - name: Assert exactly one nonempty embedded JavaScript bundle before install
+        run: |
+          set -euo pipefail
+          npx tsx scripts/ipa-bundle-gate.ts "$APP_PATH" --report "$RUNNER_TEMP/report/bundle-check.txt"
+          {
+            echo '### Embedded JavaScript bundle'
+            echo '```'
+            cat "$RUNNER_TEMP/report/bundle-check.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Capture the real screens
+        run: |
+          set -euo pipefail
+          echo "SHOTS=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/shots"
+          bash scripts/ios-simulator-shots.sh "$APP_PATH" "$SIM_UDID" "$RUNNER_TEMP/shots"
+
+      - name: Gate the captures and write the manifest
+        run: |
+          set -euo pipefail
+          # Five captures, all five required. 02b-settings-plan is the scrolled Settings plan card,
+          # its own capture, so the unscrolled 02-settings is never asked for below the fold words.
+          npx tsx scripts/screenshot-gate.ts \
+            --dir "$RUNNER_TEMP/shots" \
+            --require 01-first-launch,02-settings,02b-settings-plan,03-paywall-top,04-paywall-scrolled \
+            --report "$RUNNER_TEMP/shots/manifest.json"
+          {
+            echo '### Screenshot gate'
+            echo '```'
+            cat "$RUNNER_TEMP/shots/manifest.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the screenshots and the manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          # The report folder rides along on success too, so the exact idb versions and the exact
+          # simulator device and runtime are in the artifact, not only in a failure log.
+          name: labelleaf-simulator-screenshots
+          path: |
+            ${{ runner.temp }}/shots/
+            ${{ runner.temp }}/report/
+          if-no-files-found: warn
+
+      - name: Save the logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-logs
+          path: |
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/report/
+          if-no-files-found: ignore

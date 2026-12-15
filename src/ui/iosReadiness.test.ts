@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
+// Explicit timeout, never the default 5 seconds: these executed and pixel heavy machinery
+// tests are the production gate, and a busy runner must not fail a correct build on wall
+// clock. Spawned stubs carry their own shorter bounds where they run, so a hung stub still
+// fails instead of looking like a pass.
+vi.setConfig({ testTimeout: 180_000 });
 
 // APPLE SOURCE READINESS. This is preparation only. Nothing here builds, signs or uploads. The iOS build
 // number stays fail closed: the desk has not read App Store Connect, so no test and no script may pass the

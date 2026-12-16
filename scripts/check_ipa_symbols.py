@@ -20,8 +20,8 @@ stub, so an architecture word or a bare class name in prose resolves nothing. A 
 its own placement and that placement includes this app: in a version 4 targets list the exact
 entry arm64-ios, or, repair19, arm64-ios carrying only a numeric version such as arm64-ios27.2,
 or an exact arm64 entry in an older archs list. A block stating neither, a bare list before any
-section, a list in a comment, and a block for armv7, arm64e, a simulator, Mac Catalyst, or macOS
-contribute nothing; no unplaced list defaults to arm64, and file level targets are never inherited
+section, a list in a comment, and a block for armv7, a simulator, Mac Catalyst, or macOS
+contribute nothing, and an arm64e block contributes only under the repair28 document rule as repair32 accounts it whole in one judgment below; no unplaced list defaults to arm64, and file level targets are never inherited
 by a block that states none. That is tapi's own rule, not a guess: its version 4 reader requires
 targets on every export, reexport, and undefined section, skips a section whose targets are empty,
 and adds a section's symbols for that section's own targets only (llvm/lib/TextAPI/TextStub.cpp,
@@ -64,6 +64,80 @@ parser failure, naming the census and every missing sentinel. After the SDK load
 or the check fails as an SDK parser failure naming the census, never as thousands of unresolved
 app symbols and never as a pass. No loaded count floor is used: no real iPhoneOS 27.2 export count
 is in evidence to set one, and the sentinels are the self test.
+
+Repair28, the iPhoneOS 27.2 document rule, from run 49641808266. That real SDK census read
+752 stubs and 1,291 documents, every document tbd-version 4 stating file level arm64e-ios and
+arm64e.x1-ios, only 62 stating arm64-ios too; Foundation, libobjc, libswiftCore, and UIKit
+yielded nothing under the arm64 only rule and all four sentinels were absent, fail closed. In
+that same run Xcode compiled and linked the plain arm64 LabelLeaf executable (Mach-O CPU type
+arm64, subtype 0, LC_BUILD_VERSION platform iOS, SDK 27.2, read from headers, diagnosis only)
+against that SDK, its arm64 SwiftCompile reading arm64e-apple-ios.swiftinterface files, and the
+archive and export finished with no undefined symbol or tapi refusal. So in a document that
+states no arm64 at all, this SDK presents arm64e-ios as the iOS device interface an arm64 app
+links against; that is evidence about this SDK presentation, not a claim that arm64 and arm64e
+binaries or objects are ABI interchangeable, which they are not. The rule is therefore document
+scoped and exact: only a tbd-version 4 document whose parsed file level targets hold arm64e-ios
+exactly may place a block by its own targets list holding arm64e-ios exactly, targets its only
+placement key. Repair29 decides that eligibility once per document from all gate visible
+evidence, never from surviving parsed lists alone: the parsed file level entries, the parsed
+exports and reexports blocks, the parser info record of the exports and reexports blocks,
+ambiguity, placement keys present, and list forms included, and the census placement scan of
+that one document, which reads every section, undefineds and reexported libraries included.
+Fallback fires only when no accepted arm64 entry, targets arm64-ios exactly or with a numeric
+version only or archs arm64 exactly, appears at file level or in any section in any placement
+form the gate can see, flow, block sequence, wrapped, quoted, nested, or mixed, when no block
+is ambiguous in a way the parser records, and when no targets or archs key is stated in an
+unread form at file level or in any block, scalar, block scalar, nested, mixed, mapping, or
+empty included, whatever that unread value may name. A placement key this parser cannot read is
+not evidence that arm64 is absent. Repair30 makes that accounting whole: every placement key
+the gate can see, every dash block in every section, and every section line is readable
+evidence, non placement content read whole, or blocking evidence, and silence never speaks
+for a record a caller dropped. A flow placement list is readable only when its own bracket
+closed it outside any quote, every item is a token the grammar reads whole, an alias item
+included as unread, and nothing but a separator or its container close stands after it. An
+other section block the grammar cannot place whole stops the fallback, a clean flow mapping
+block and a scalar sequence item read whole beside it, a duplicated known key in a flow
+mapping is ambiguous, dash content under a valued key blocks whatever it names, and an
+unclosed stretch blocks. Adding malformed content can never make the gate more permissive.
+Repair31 extends that one invariant over the document, not only over the blocks the collectors
+recognize: every line and every node of a fallback candidate is accounted exactly once as
+readable evidence, non placement content read whole, or blocking evidence, section bodies
+whether or not a dash ever arrives, tab indentation blocking rather than invisible, every key
+token read whole with an alias, merge, escape, spaced, tight, anchored, tagged, or explicit
+key unread, no decoder added, every flow root closed whole with its children accounted in the
+one scan, valued key continuations, unknown key subtrees traversed however deep, and ambiguity
+one judgment over every block and flow mapping. Plain prose is prose only while its deeper lines
+are bare plain lines stating no structure in the shared classification; block and quoted scalar
+bodies stay scalar text. Removing a later dash can never make blocked lines clean.
+Repair32 finishes that accounting as the one judgment, after both repair31 audits. The older
+other section collector adds no blocking record and no content before a dash, first dash
+column, or later dash state decides eligibility; other sections reach the decision only
+through the document accounting and the census placement evidence beside it, exports and
+reexports keeping the existing plain refusal grammar. A block sequence standing as the value
+of an accounted key is that key's value at every nesting, so flow and block sequence spellings
+of the same clean mapping or subtree answer alike, while stray content, mapping beside dash
+blocks at the same level, and every blocked sibling block on their own lines in the accounting.
+A plain scalar is read whole only when no mapping indicator stands anywhere in it, by the one
+shared colon rule: a colon with separation after it, a colon at the text end after comment
+stripping, a colon before a separator or a container or quote opener or close, or a colon with
+separation before it, whatever it names and in a valued key, body, item, continuation, or
+flow scalar alike. A tight colon followed immediately by an ordinary scalar character, a URL,
+a time or ratio, and a tight colon word included, and brackets holding no such indicator stay
+scalar text. Plain prose is prose only while none of its lines, the valued key line included,
+states structure; comments and block and quoted scalar bodies are not plain scalars and no
+structural meaning is read from them.
+Comments and prose stay non evidence: arm64 in a comment, in
+install name prose, inside another key's scalar, in a quoted list fake, or as a symbol name
+stops nothing and loads nothing. A document stating arm64 anywhere gate visible keeps the old
+strict rule whole, clean readable arm64 blocks included, so an arm64e specific block beside an
+arm64 block still contributes nothing, and evidence in one document neither poisons nor lends
+eligibility to the next.
+arm64e.x1-ios never places alone, because x1 needs newer hardware and no evidence says an
+arm64 app links an x1 only interface; versioned arm64e, archs arm64e, simulator, Mac Catalyst,
+macOS, watchOS, tvOS, x86, and every other spelling contribute nothing. File level placement
+is still never inherited: the block must restate arm64e-ios itself. No allowlist, skipped
+library, sentinel special case, or symbol exception is added, sentinels still fail closed, and
+a symbol no placed block states still fails. The census counts fallback blocks placed.
 
 Usage: check_ipa_symbols.py path/to/App.ipa [--sdk /path/to/iPhoneOS.sdk] [--report out.txt]
 Needs macOS tools: nm, file (both ship with Xcode). Exit code 0 means clear, 1 means unresolved symbols
@@ -118,6 +192,59 @@ def _target_places(entry):
 def _entry_places(key, entry):
     """One placement entry, read for its own key: targets by the rule above, archs exactly arm64."""
     return _target_places(entry) if key == 'targets' else entry == 'arm64'
+
+
+def _placement_unread(info):
+    """Repair29: a targets or archs key in a form the block parser contributed nothing from."""
+    return any(k in ("targets", "archs") and form.endswith("contributed nothing")
+               for k, form in info.get("forms", ()))
+
+
+def _arm64e_document(version, file_entries, block_lists, block_infos=(), evidence=()):
+    """Repair28, decided whole in repair29 and accounted whole in repair30, over every line and node in repair31, and in one judgment in repair32.
+
+    One decision per document, from all gate visible evidence for that document: the parsed
+    file level entries, the surviving parsed exports and reexports lists, the parser info
+    record of every block the parser can place in any section, and the census placement scan
+    evidence for that one document, its (entry or unread, key, entry) records. Tbd-version 4
+    and parsed file level targets holding arm64e-ios exactly are owed first. Any accepted
+    arm64 entry anywhere that evidence reads it, file level and every section, undefineds and
+    reexported libraries included, in every placement form the gate can see, any recorded
+    ambiguity, any targets or archs key stated in an unread form at file level or in any
+    block, and any blocking record, an unplaceable other section block, dash content under a
+    valued key, an ambiguous mapping, an unclosed stretch, tab indentation, an unread key
+    token or flow root, a no dash section, a valued continuation, a plain scalar holding a
+    mapping indicator anywhere in it, or a nested subtree line no account consumed, answers
+    False, whatever
+    an unread value may name. Order never matters. Comments and
+    prose reach none of this evidence, so they stay non evidence. A document answering False
+    keeps the strict arm64 rule whole, clean readable arm64 blocks included."""
+    if version != "4" or ("targets", "arm64e-ios") not in file_entries:
+        return False
+    if any(_entry_places(k, e) for k, e in file_entries):
+        return False
+    if any(_entry_places(k, e) for lists in block_lists
+           for k, entries in lists if k in ("targets", "archs") for e in entries):
+        return False
+    if any(info.get("ambiguous") or _placement_unread(info) for info in block_infos):
+        return False
+    return not any(kind != "entry" or _entry_places(k, e) for kind, k, e in evidence)
+
+
+def _arm64e_block_places(lists, info=None):
+    """Repair28: targets the block's only placement key, holding arm64e-ios exactly.
+
+    Repair29 counts that key from the placement keys present in the parser info record when
+    one is given, never from surviving lists alone, so an unread archs key beside a clean
+    targets list means targets is not the only placement key. The one readable targets list
+    must hold arm64e-ios exactly. arm64e.x1-ios may ride beside it, as the real census pairs
+    them, and never places alone. A versioned arm64e spelling, an archs list, and every other
+    platform or architecture answer False."""
+    placement = [(k, entries) for k, entries in lists if k in ("targets", "archs")]
+    keys = (set(info.get("placement_keys", ())) if info is not None
+            else {k for k, _ in placement})
+    return (keys == {"targets"} and len(placement) == 1 and placement[0][0] == "targets"
+            and "arm64e-ios" in placement[0][1])
 
 
 # Time bounds, both fail closed. A tool or a whole check that runs out of time is a failure
@@ -760,6 +887,10 @@ def _tbd_lists(block, info=None):
             continue
         if key in seen:
             ambiguous = True  # still place every later line before contributing nothing
+            if info is not None:
+                # Repair30: the record carries the ambiguity now, before any later line this
+                # grammar cannot place can return None, so no caller can lose it with a record.
+                info["ambiguous"] = True
         seen.add(key)
         if info is not None and key in ("targets", "archs"):
             info.setdefault("placement_keys", set()).add(key)
@@ -1248,8 +1379,11 @@ def _strip_stub_comments(text):
 # truly iterative in repair22. Census only: it reads a comment stripped stub for the entries
 # in its targets and archs lists, in every section and at every nesting, and it can export
 # nothing and place no block. The gate's own reading above stays the one grammar that decides
-# symbols; this scan exists because the census owes every distinct placement entry seen, and
-# a list the gate contributes nothing from, in undefineds, in reexported libraries, mixed, or
+# symbols; this scan exists because the census owes every distinct placement entry seen.
+# Repair29, the same scan, asked for one document, also records the placement evidence it saw,
+# each entry under its own key and each targets or archs key stated in a form the parser cannot
+# read, so fallback eligibility sees exactly what the census can print and what it knows was
+# stated and unread, through no second grammar. A list the gate contributes nothing from, in undefineds, in reexported libraries, mixed, or
 # nested, is exactly the shape evidence a parser miss needs. A list is a flow list, wrapped
 # lines included, or a block sequence indented under its key or at the key column. A scalar,
 # a quoted scalar spelling a list, a comment, and text inside a block scalar are no list and
@@ -1346,16 +1480,89 @@ def _census_block_scalar_column(line):
     return None
 
 
+def _census_evidence(evidence, kind, key, entry=None):
+    """Repair29: one placement evidence record, when a caller asked the scan for evidence.
+    Repair30: a blocking record stands in its own right, with no placement key owed, because
+    an ambiguous flow mapping, an unclosed stretch, and dash content under a valued key are
+    evidence the decision must see, never the absence of a record."""
+    if evidence is not None and (key in ("targets", "archs") or kind == "blocking"):
+        evidence.append((kind, key, entry))
+
+
+def _readable_flow_item(text):
+    """Repair30: one flow placement item the parser's own grammar reads whole.
+
+    An empty item is the empty entry the flow list reading has always dropped. A closed quoted
+    scalar standing alone is read under the quoted scalar rules, a doubled single quote and a
+    double quoted escape included, and nothing may stand after its closing quote. Everything
+    else owes the one plain token the block sequence grammar reads: no anchor, tag, or alias,
+    whose meaning this parser does not read, no indicator opening it, no mapping colon, and no
+    space, comma, or container character inside it. A spaced, explicit, dash, mapping, or
+    property item is therefore unread, whatever it may name, exactly as in a block sequence."""
+    t = text.strip()
+    if not t:
+        return True
+    if t[0] in "'\"":
+        # Repair31: no decoder is added. A double quoted escape is meaning this parser keeps
+        # as written and therefore does not read, in a placement item exactly as in a key.
+        return isinstance(_quoted_item(t), str) and not (t[0] == '"' and "\\" in t)
+    return not (t[0] in "&!*[]{},#|>%@`?:-" or t.endswith(":")
+                or any(c in t for c in " \t\n,[]{}"))
+
+
+def _readable_key_token(raw, text, colon):
+    """Repair31: one key token the grammar reads whole, asked of the token itself.
+
+    A bare key is the bare spelling the block parser reads, standing tight against its colon
+    with separation or a container close after that colon. A quoted key is one closed quoted
+    scalar with no double quoted escape, because no decoder reads an escape here. Everything
+    else, an alias, a merge, a spaced or tight spelling, a dotted or spaced plain token, or a
+    token untainted only by accident, is a key whose meaning this grammar does not read. The
+    caller adds properties, an explicit mark, and lack of boundary, so this is the one key
+    judgment and never a look for a literal placement spelling first."""
+    if colon + 1 < len(text) and text[colon + 1] not in " \t\n]}":
+        return False
+    if raw[:1] in ("'", '"'):
+        return (isinstance(_quoted_item(raw), str) and bool(_quoted_item(raw))
+                and not (raw[0] == '"' and "\\" in raw))
+    return re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", raw) is not None
+
+
+def _readable_flow_list(text, frame):
+    """Repair29, judged whole in repair30: a flow placement list the parser closes whole.
+
+    Its own bracket must have closed it outside any quote, as the scan recorded when that
+    closer stood, so a frame still open at the text end, a bracket standing inside an unclosed
+    quote, and a mismatched closer are unclosed evidence however the scan bounded the frame
+    for counting. No anchor or tag may stand before it, no container may stand inside it,
+    every item must be a token the grammar reads whole, and nothing but a separator or the
+    closing of its container may stand after it in the item that holds it, inside a flow
+    mapping exactly as standing alone. The recorded frame answers all of it, its children
+    first, so no inner text is ever read again, however deep the nesting."""
+    if frame.kind != "[" or not frame.closed or frame.properties:
+        return False
+    if any(children for _, _, children in frame.items):
+        return False
+    if frame.holder is not None and text[frame.end:frame.holder[1]].strip():
+        return False
+    return all(_readable_flow_item(text[start:stop]) for start, stop, _ in frame.items)
+
+
 class _CensusFrame:
     """One flow container as the state machine recorded it: its kind, its span, its items as
-    spans with the containers opened inside each, and whether a targets or archs key, or the
-    caller, stated it as a placement list. The root of a value is a frame of no kind."""
+    spans with the containers opened inside each, and the targets or archs key, or the caller,
+    that stated it as a placement list, repair29. The root of a value is a frame of no kind."""
 
-    __slots__ = ("kind", "opened", "end", "items", "cur", "children", "placement")
+    __slots__ = ("kind", "opened", "end", "items", "cur", "children", "placement", "closed",
+                 "holder", "keys", "properties")
 
     def __init__(self, kind, opened, placement=False):
         self.kind, self.opened, self.end, self.placement = kind, opened, None, placement
         self.items, self.cur, self.children = [], opened + 1, []
+        # Repair30: whether its own closer closed it, the item span that holds it, the mapping
+        # keys read at its own level, and whether an anchor or tag stood before it. Bounding a
+        # still open frame at the text end for counting sets none of these readable.
+        self.closed, self.holder, self.keys, self.properties = False, None, [], False
 
 
 def _census_colon_indicator(text, j):
@@ -1387,7 +1594,7 @@ def _census_plain(text, j):
     return i, None
 
 
-def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=False):
+def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=False, evidence=None):
     """(root frame, end) for one flow value, the one census flow state machine, repair22.
 
     The text is read once, left to right, outside quotes. Open containers stand on one explicit
@@ -1417,6 +1624,36 @@ def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=Fal
     root = _CensusFrame("", start - 1)
     root.cur = start
     stack, context, pending, j, end = [root], _FlowContext(), placement, start, len(text)
+    # Repair29: each placement key this scan reads in flow, with the list frame it stated or
+    # None, so a scalar, mapping, or empty placement value is recorded unread below, and a
+    # nested or mixed list is judged from its recorded frame, no text read again.
+    stated, pending_stated = [], None
+    # Repair30: every container this scan opens, for the ambiguity of a flow mapping at its
+    # own level, and whether an anchor or tag stands at the boundary being read, so a property
+    # before a placement key or list is never read as a clean key or list.
+    frames, properties = [], False
+
+    def finish_item(frame, stop):
+        for child in frame.children:
+            child.holder = (frame.cur, stop)
+        frame.items.append((frame.cur, stop, frame.children))
+        frame.children = []
+
+    def note_key(key, colon_end, raw_start, raw_end):
+        nonlocal pending, pending_stated, properties
+        # Repair31: every key token this traversal records is judged, keys as well as values,
+        # so an alias, merge, escape, spaced, or tight key can never be clean by silence.
+        tainted = (properties or context.explicit or not context.boundary
+                   or raw_end != colon_end - 1
+                   or not _readable_key_token(text[raw_start:raw_end], text, colon_end - 1))
+        stack[-1].keys.append((len(stack[-1].items), key, colon_end, tainted))
+        pending = key if context.boundary and key in ("targets", "archs") else False
+        pending_stated = [key, None, tainted] if key in ("targets", "archs") else None
+        if pending_stated is not None:
+            stated.append(pending_stated)
+            if not pending:
+                pending_stated = None
+        properties = False
     while j < len(text):
         c = text[j]
         context.prev = text[j - 1] if j > start else None
@@ -1424,9 +1661,14 @@ def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=Fal
             j += 1
             continue
         if c in "[{":
-            frame = _CensusFrame(c, j, pending and c == "[")
+            frame = _CensusFrame(c, j, pending if c == "[" else False)
+            frame.properties = properties
+            properties = False
+            if c == "[" and pending and pending_stated is not None:
+                pending_stated[1] = frame
             stack[-1].children.append(frame)
             stack.append(frame)
+            frames.append(frame)
             _census_depth(base_depth + len(stack) - 1)
             context.opened()
             pending, j = False, j + 1
@@ -1434,33 +1676,36 @@ def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=Fal
         if c in "]}":
             if len(stack) > 1:
                 frame = stack.pop()
-                frame.items.append((frame.cur, j, frame.children))
-                frame.children, frame.end = [], j + 1
+                # Repair30: only its own closer, standing outside any quote as this scan reads
+                # it, closes a container. A mismatched closer bounds it for counting only.
+                frame.closed = c == ("]" if frame.kind == "[" else "}")
+                finish_item(frame, j)
+                frame.end = j + 1
                 context.closed()
             else:
                 context.token()
-            pending, j = False, j + 1
+            pending, properties, j = False, False, j + 1
             if stop_at_root and len(stack) == 1:
                 end = j
                 break
             continue
         if c == ",":
             frame = stack[-1]
-            frame.items.append((frame.cur, j, frame.children))
-            frame.cur, frame.children = j + 1, []
+            finish_item(frame, j)
+            frame.cur = j + 1
             context.separated()
-            pending, j = False, j + 1
+            pending, properties, j = False, False, j + 1
             continue
         if c == ":" and _census_colon_indicator(text, j):
             # A mapping colon no key token claimed, a container key's colon included.
             context.separated()
-            pending, j = False, j + 1
+            pending, properties, j = False, False, j + 1
             continue
         if c == "-" and context.dash_is_indicator(text[j + 1] if j + 1 < len(text) else None):
             # A sequence indicator, with the separation YAML requires. A dash tight against
             # a word is part of that word's plain token below, exactly as before.
             context.separated()
-            pending, j = False, j + 1
+            pending, properties, j = False, False, j + 1
             continue
         if c == "?" and context.mark_is_indicator(text[j + 1] if j + 1 < len(text) else None):
             # A complex key mark in a flow explicit key position, repair23, decided in the
@@ -1469,11 +1714,12 @@ def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=Fal
             # structure, and the boundary stands for that key. One mark serves one key: a
             # second mark, tight or spaced, is token text.
             context.marked()
-            pending, j = False, j + 1
+            pending, properties, j = False, False, j + 1
             continue
         if context.boundary and c in "&!":
             prop = _CENSUS_PROPERTY_AT.match(text, j)
             if prop:
+                properties = True
                 j = prop.end()  # a node property; the boundary and any placement stand
                 continue
         if c in "'\"" and context.quote_starts():
@@ -1482,32 +1728,47 @@ def _census_flow_scan(text, start, base_depth, placement=False, stop_at_root=Fal
             while k < len(text) and text[k] in " \t\n":
                 k += 1
             if k < len(text) and text[k] == ":" and _census_colon_indicator(text, k):
-                pending = context.boundary and _quoted_item(text[j:stop]) in ("targets", "archs")
+                note_key(_quoted_item(text[j:stop]), k + 1, j, stop)
                 context.separated()
                 j = k + 1
             else:
                 context.token()
-                pending, j = False, stop
+                pending, properties, j = False, False, stop
             continue
         stop, colon = _census_plain(text, j)
         if colon is not None:
             # The whole token first: only exactly targets or exactly archs, in a key
             # position, is a placement key. A substring match is never a key.
-            pending = context.boundary and text[j:stop].strip() in ("targets", "archs")
+            token = text[j:stop].strip()
+            note_key(token, colon + 1, j, stop)
             context.separated()
             j = colon + 1
         else:
             context.token()
-            pending, j = False, max(stop, j + 1)
+            pending, properties, j = False, False, max(stop, j + 1)
     while stack:
         frame = stack.pop()
         if frame.end is None:
-            frame.items.append((frame.cur, end, frame.children))
-            frame.children, frame.end = [], end
+            finish_item(frame, end)
+            frame.end = end
+    if evidence is not None:
+        for key, frame, tainted in stated:
+            if tainted or frame is None or not _readable_flow_list(text, frame):
+                _census_evidence(evidence, "unread", key)
+        for frame in [root] + frames:
+            if any(tainted for _, _, _, tainted in frame.keys):
+                _census_evidence(evidence, "blocking", None)
+            if frame.kind == "{":
+                # Repair30: a duplicated known key at a flow mapping's own level is ambiguous
+                # in the decision, exactly as in a block the parser places, and a duplicated
+                # other key is the other key it is.
+                known = [key for _, key, _, _ in frame.keys if key in _TBD_KEYS]
+                if len(known) != len(set(known)):
+                    _census_evidence(evidence, "blocking", None)
     return root, end
 
 
-def _census_flow_walk(text, frame, placement):
+def _census_flow_walk(text, frame, placement, evidence=None):
     """Placement entries from one recorded frame, on an explicit stack, repair22.
 
     Searching a nonplacement frame visits the containers inside it, a placement list among
@@ -1515,17 +1776,19 @@ def _census_flow_walk(text, frame, placement):
     item, an anchor or tag before it included, gives its leaves; a quoted entry is unquoted
     as the gate unquotes it; any other mixed entry keeps its own text as one entry and also
     gives any placement list stated inside it, from the spans the scan already recorded, so
-    no inner text is ever read again."""
-    entries, stack = [], [("placement" if placement else "search", frame)]
+    no inner text is ever read again. Repair29: a placement frame carries its own key, and
+    each entry it gives is recorded under that key when evidence was asked for, so targets
+    and archs are never read for each other."""
+    entries, stack = [], [("placement" if placement else "search", frame, placement)]
     while stack:
-        what, node = stack.pop()
+        what, node, key = stack.pop()
         if what == "search":
-            tasks = [("placement" if child.placement else "search", child)
+            tasks = [("placement" if child.placement else "search", child, child.placement)
                      for _, _, children in node.items for child in children]
             stack.extend(reversed(tasks))
             continue
         if what == "placement":
-            stack.extend(("item", item) for item in reversed(node.items))
+            stack.extend(("item", item, key) for item in reversed(node.items))
             continue
         s, e, children = node
         while s < e and text[s] in " \t\n":
@@ -1539,40 +1802,50 @@ def _census_flow_walk(text, frame, placement):
             continue
         if len(children) == 1 and children[0].kind == "[" \
                 and children[0].opened == s and children[0].end == e:
-            stack.append(("placement", children[0]))
+            stack.append(("placement", children[0], key))
             continue
         t = text[s:e]
         if t[0] in "'\"":
             value = _quoted_item(t)
             if isinstance(value, str):
                 entries.append(value or t)
+                _census_evidence(evidence, "entry", key, value or t)
                 continue
         entries.append(t)
-        tasks = [("placement" if child.placement else "search", child) for child in children]
+        _census_evidence(evidence, "entry", key, t)
+        tasks = [("placement" if child.placement else "search", child, child.placement)
+                 for child in children]
         stack.extend(reversed(tasks))
     return [e for e in entries if e]
 
 
-def _census_flow_entries_at(text, start, base_depth=0):
+def _census_flow_entries_at(text, start, base_depth=0, evidence=None, key=True):
     """(entries, end) for one placement flow list, nested lists flattened to their leaves,
-    through the one state machine above."""
-    root, end = _census_flow_scan(text, start, base_depth, placement=True, stop_at_root=True)
+    through the one state machine above. Repair29: when evidence was asked for under a named
+    key, a list the block parser cannot read whole, nested, mixed, unclosed, or holding text
+    after its closing bracket, is recorded unread for that key."""
+    root, end = _census_flow_scan(text, start, base_depth, placement=key, stop_at_root=True,
+                                  evidence=evidence)
     children = [child for _, _, found in root.items for child in found]
-    return (_census_flow_walk(text, children[0], True) if children else []), end
+    if evidence is not None and key in ("targets", "archs") and (
+            not children or not _readable_flow_list(text, children[0])
+            or text[end:].strip()):
+        _census_evidence(evidence, "unread", key)
+    return (_census_flow_walk(text, children[0], key, evidence) if children else []), end
 
 
 def _census_flow_entries(text):
     return _census_flow_entries_at(text, 0)[0] if text.startswith("[") else []
 
 
-def _census_flow_placement(text, base_depth=0):
+def _census_flow_placement(text, base_depth=0, evidence=None):
     """Every targets and archs flow list entry in one flow value, census only, through the
     one state machine above. The scan can export nothing and place no block."""
-    root, _ = _census_flow_scan(text, 0, base_depth)
-    return _census_flow_walk(text, root, False)
+    root, _ = _census_flow_scan(text, 0, base_depth, evidence=evidence)
+    return _census_flow_walk(text, root, False, evidence)
 
 
-def _census_item_entries(item, depth=1):
+def _census_item_entries(item, depth=1, evidence=None, key=None):
     t = item.strip()
     while True:
         nested = re.match(r"^-(?:[ \t]+(.*))?\Z", t, re.S)
@@ -1590,25 +1863,34 @@ def _census_item_entries(item, depth=1):
     info = _classify_block_line(t.splitlines()[0])
     bare = _census_bare(t)
     if info["kind"] == "node" and info["value_kind"] == "flow" and bare.startswith("["):
-        got, end = _census_flow_entries_at(bare, 0, depth)
-        return got + _census_flow_placement(bare[end:], depth)
+        got, end = _census_flow_entries_at(bare, 0, depth, evidence, key or True)
+        return got + _census_flow_placement(bare[end:], depth, evidence)
     if info["kind"] == "node" and info["value_kind"] == "quoted":
         value = _quoted_item(bare)
-        if isinstance(value, str):
-            return [value or t]
-        return [t]
+        got = value or t if isinstance(value, str) else t
+        _census_evidence(evidence, "entry", key, got)
+        return [got]
     if info["kind"] == "mapping" and info["value_kind"] == "flow":
+        if info["properties"] or info["value_properties"] or info["tight"]:
+            _census_evidence(evidence, "unread", info["key"])
         value = t[info["node_pos"]:]
+        _census_evidence(evidence, "entry", key, t)
         if info["key"] in ("targets", "archs") and value.startswith("["):
-            got, end = _census_flow_entries_at(value, 0, depth)
-            return [t] + got + _census_flow_placement(value[end:], depth)
-        return [t] + _census_flow_placement(value, depth)
+            got, end = _census_flow_entries_at(value, 0, depth, evidence, info["key"])
+            return [t] + got + _census_flow_placement(value[end:], depth, evidence)
+        if info["key"] in ("targets", "archs"):
+            _census_evidence(evidence, "unread", info["key"])
+        return [t] + _census_flow_placement(value, depth, evidence)
     if info["kind"] == "node" and info["value_kind"] == "flow":
-        return [t] + _census_flow_placement(bare, depth)
+        _census_evidence(evidence, "entry", key, t)
+        return [t] + _census_flow_placement(bare, depth, evidence)
+    if info["kind"] == "mapping" and info["key"] in ("targets", "archs"):
+        _census_evidence(evidence, "unread", info["key"])
+    _census_evidence(evidence, "entry", key, t)
     return [t]
 
 
-def _census_sequence_entries(raw):
+def _census_sequence_entries(raw, evidence=None, key=None):
     """(entries, rest) for a placement block sequence, nested dash items included. A deeper
     non dash line joins the item before it only while that item's flow or quoted value is
     still open, so a wrapped nested list reads whole. The other non dash lines are the block
@@ -1660,13 +1942,20 @@ def _census_sequence_entries(raw):
                 rest.extend(raw[start:i])
             continue
         pending = _pending_owner(info)
+    if evidence is not None and key in ("targets", "archs"):
+        # Repair29: the block parser's own sequence grammar judges the whole sequence, so a
+        # nested, mixed, empty item, mapping, or tabbed sequence is unread for its key, and
+        # a clean sequence of plain or quoted tokens is read, exactly as in a block.
+        got = _block_sequence_entries(raw)
+        if got is None or got[1] or any(item[:1] == '"' and "\\" in item for item in items):
+            _census_evidence(evidence, "unread", key)
     entries = []
     for item in items:
-        entries.extend(_census_item_entries(item))
+        entries.extend(_census_item_entries(item, evidence=evidence, key=key))
     return entries, rest
 
 
-def _placement_entries(text):
+def _placement_entries(text, evidence=None):
     """(file level, block) placement entries of one comment stripped stub, census only.
 
     File level is a targets or archs key at the start of its line with no dash; every other
@@ -1685,9 +1974,20 @@ def _placement_entries(text):
     item are a frame on one explicit work stack, their entries going to the sequence's own
     sink as before, so alternating block sequences and mappings cost no call per level. A
     block complex key stays unguessed: its scalar body is excepted and its open stretch is
-    taken whole, and nothing in it is counted."""
+    taken whole, and nothing in it is counted. Repair29: when evidence is given, this same
+    traversal records each placement entry under its own key and each targets or archs key
+    it reads in a form the parser cannot read, scalar, block scalar, quoted scalar, mapping,
+    nested, mixed, empty, or an explicit placement key included, and nothing else changes:
+    a comment was stripped before this, and prose, another key's scalar body, and a symbol
+    name state no placement key here and record nothing."""
     file_entries, block_entries = [], []
-    work = [[[line for line in text.splitlines() if line.strip()], 0, None]]
+    whole = [line for line in text.splitlines() if line.strip()]
+    if evidence is not None and not _accounted_document(whole):
+        # Repair31: the whole accounting stands in this same evidence, beside every entry the
+        # census prints below. A line or node no account consumed is a blocking record, never
+        # the absence of one, and the census listing itself is never weakened to hide it.
+        _census_evidence(evidence, "blocking", None)
+    work = [[whole, 0, None]]
 
     def indent_of(line):
         return len(line) - len(line.lstrip(" \t"))
@@ -1700,7 +2000,10 @@ def _placement_entries(text):
                 context.feed("\n" + text.strip())
                 return text.strip()
 
-            frame[1], span, _ = _open_stretch(frame[0], frame[1], context, opened, feed)
+            frame[1], span, unclosed = _open_stretch(frame[0], frame[1], context, opened, feed)
+            # Repair32: a stretch that never closes is blocked by the one document
+            # accounting above, in this same evidence. The census recovery decision only
+            # gives the following structure back for the listing; it adds no judgment.
             if keep:
                 parts.extend(span)
         return "\n".join(parts)
@@ -1710,14 +2013,21 @@ def _placement_entries(text):
             frame[1] += 1
 
     def read_flow(frame, value, key, sink, opened, depth=0):
-        bare = _census_bare(consume_open(frame, value, opened))
+        whole = consume_open(frame, value, opened)
+        bare = _census_bare(whole)
+        if bare != whole:
+            # Repair30: an anchor or tag before a placement list is a value the block parser
+            # refuses, so the list under it is stated and unread, however clean it looks bare.
+            _census_evidence(evidence, "unread", key)
         other = frame[2] if frame[2] is not None else block_entries
         if key in ("targets", "archs") and bare.startswith("["):
-            got, end = _census_flow_entries_at(bare, 0, depth)
+            got, end = _census_flow_entries_at(bare, 0, depth, evidence, key)
             sink.extend(got)
-            other.extend(_census_flow_placement(bare[end:], depth))
+            other.extend(_census_flow_placement(bare[end:], depth, evidence))
         else:
-            other.extend(_census_flow_placement(bare, depth))
+            if key in ("targets", "archs"):
+                _census_evidence(evidence, "unread", key)
+            other.extend(_census_flow_placement(bare, depth, evidence))
 
     while work:
         frame = work[-1]
@@ -1735,9 +2045,17 @@ def _placement_entries(text):
             _census_depth(info["dashes"])
         if info["value_kind"] == "scalar" and info["kind"] in ("mapping", "node",
                                                                 "explicit value"):
+            if info["kind"] == "mapping":
+                _census_evidence(evidence, "unread", info["key"])
             skip_deeper(frame, info["owner"])
             continue
         if info["explicit"] or info["kind"] == "explicit value":
+            # Repair29: a complex key stays unguessed for the census, and an explicit
+            # placement key is exactly a placement stated and unread.
+            stated = info["key"] if info["kind"] == "mapping" else line[info["content_pos"]:].strip()
+            if stated[:1] in ("'", '"') and isinstance(_quoted_item(stated), str):
+                stated = _quoted_item(stated)
+            _census_evidence(evidence, "unread", stated)
             if info["value_kind"] in ("flow", "quoted"):
                 consume_open(frame, line[info["node_pos"]:].strip(), info["indent"], keep=False)
             continue
@@ -1752,14 +2070,15 @@ def _placement_entries(text):
                     elif node["value_kind"] == "flow":
                         sink = frame[2] if frame[2] is not None else block_entries
                         sink.extend(_census_flow_placement(_census_bare(consume_open(
-                            frame, lines[at].strip(), node["indent"])), info["dashes"]))
+                            frame, lines[at].strip(), node["indent"])), info["dashes"], evidence))
                     else:
                         consume_open(frame, lines[at].strip(), node["indent"], keep=False)
                 continue
             if info["value_kind"] == "flow":
                 sink = frame[2] if frame[2] is not None else block_entries
                 sink.extend(_census_flow_placement(_census_bare(consume_open(
-                    frame, line[info["content_pos"]:].strip(), info["indent"])), info["dashes"]))
+                    frame, line[info["content_pos"]:].strip(), info["indent"])), info["dashes"],
+                    evidence))
             elif info["value_kind"] == "quoted":
                 consume_open(frame, line[info["content_pos"]:].strip(), info["indent"],
                              keep=False)
@@ -1768,30 +2087,47 @@ def _placement_entries(text):
         sink = frame[2] if frame[2] is not None else (
             file_entries if not info["indent"] and not info["dashes"] else block_entries)
         value = line[info["value_pos"]:].strip()
+        if (info["properties"] or info["value_properties"] or info["tight"]
+                or line[info["key_pos"]:info["colon"]] != key):
+            # Repair30: a placement key in a spelling the block parser does not read, quoted,
+            # spaced, tight, or carrying an anchor or tag on the key or its value, is stated
+            # and unread. The census still prints what it saw under it.
+            _census_evidence(evidence, "unread", key)
         if info["value_kind"] == "flow":
             read_flow(frame, value, key, sink, info["indent"])
             continue
         if info["value_kind"] in ("quoted", "plain"):
+            _census_evidence(evidence, "unread", key)
             if info["value_kind"] == "quoted":
                 consume_open(frame, value, info["indent"], keep=False)
             skip_deeper(frame, col)
             continue
         following = _following_node(lines, frame[1], col)
         if following is not None:
-            at, node, _ = following
+            at, node, props = following
             frame[1] = at + 1
+            if props:
+                _census_evidence(evidence, "unread", key)
             if node["value_kind"] == "scalar":
+                _census_evidence(evidence, "unread", key)
                 skip_deeper(frame, col)
             elif node["value_kind"] == "flow":
                 read_flow(frame, lines[at].strip(), key, sink, node["indent"])
             else:
+                _census_evidence(evidence, "unread", key)
                 consume_open(frame, lines[at].strip(), node["indent"], keep=False)
                 skip_deeper(frame, col)
             continue
-        if key not in ("targets", "archs") or frame[1] >= len(lines):
+        if key not in ("targets", "archs"):
+            continue
+        if frame[1] >= len(lines):
+            _census_evidence(evidence, "unread", key)
             continue
         dash = _CENSUS_DASH.match(lines[frame[1]])
         if not dash or len(dash.group(1)) < col:
+            # Repair29: an empty placement value, or a nested mapping under it, is stated
+            # and unread; the lines under it are still left line by line for the census.
+            _census_evidence(evidence, "unread", key)
             continue
         seq_col = len(dash.group(1))
 
@@ -1801,11 +2137,285 @@ def _placement_entries(text):
 
         start = frame[1]
         frame[1], _ = _block_span(lines, frame[1], ordinary)
-        got, rest = _census_sequence_entries(lines[start:frame[1]])
+        got, rest = _census_sequence_entries(lines[start:frame[1]], evidence, key)
         sink.extend(got)
         if rest:
             work.append([rest, 0, sink])
     return file_entries, block_entries
+
+def _readable_scalar(text):
+    """Repair31, read whole in repair32: one plain or quoted scalar the grammar reads whole.
+
+    A quoted scalar must close with nothing after it, its escapes non evidence outside a key
+    or placement item, and no structural meaning is read from its body. A plain scalar is
+    judged over the whole of its text, not only its opening. An alias, anchor, tag, block
+    scalar header standing as a value, explicit, dash, or mapping indicator opening it, and a
+    merge token are meaning this parser does not read, in a value, an item, and a root alike,
+    and no mapping indicator may stand later in it either. The indicator is the one the shared
+    classification already reads, _FlowContext.colon_is_indicator and its tight flow or quote
+    spelling: a colon with separation
+    after it, a colon at the text end after comment stripping, a colon before a separator or a
+    container or quote opener or close, or a colon with separation before it. That one definition
+    governs a plain valued key, body, sequence or flow item or value, and continuation alike,
+    whatever the indicator names, after one plain word or many, inside brackets in the plain
+    text, or at the end, and never by a look for a placement spelling first. A tight colon,
+    followed immediately by an ordinary scalar character with no separation before it, is not
+    an indicator: a URL, a time or ratio spelling, a tight colon word, and brackets holding
+    no mapping indicator inside ordinary plain prose stay scalar text."""
+    t = text.strip()
+    if not t:
+        return True
+    if t[0] in "'\"":
+        return isinstance(_quoted_item(t), str)
+    if (t[0] in "*&!|>%@`[]{},#" or t == "<<"
+            or re.match(r"^[-?:](?:[ \t\n]|$)", t)):
+        return False
+    return not any(c == ":" and (_FlowContext.colon_is_indicator(
+        t[at - 1] if at else None, t[at + 1] if at + 1 < len(t) else None)
+        or t[at + 1:at + 2] in ("'", '"'))
+        for at, c in enumerate(t))
+
+def _clean_flow_value(text, kind=None):
+    """Repair31: one flow value judged at its root, and nothing else.
+
+    The one census flow state machine reads it once, evidence asked for, so a placement list
+    in it is judged by the same readable judgment, every key token by the one key judgment,
+    and a duplicated known key at any mapping level is the same blocking record. Its own
+    closer must have closed the root with nothing before or after it, every container inside
+    it must have closed by its own closer with no anchor or tag before it and no text after
+    it in its item, every mapping item must state exactly one readable key with one container
+    or one scalar after it, a list item must be one container or one scalar, and an alias,
+    anchor, tag, explicit, merge, escape bearing key, unclosed quote, stray item, or second
+    container or key in an item is not clean. Trailing junk after a flow root therefore
+    blocks exactly as trailing junk after a placement list does, and an alias item in a flow
+    section exactly as an alias placement item does. The recorded frames are walked on an
+    explicit stack, children first in the scan, so depth costs no call and no inner text is
+    read again per level."""
+    local = []
+    root, end = _census_flow_scan(text, 0, 0, stop_at_root=True, evidence=local)
+    children = [child for _, _, found in root.items for child in found]
+    if (len(children) != 1 or (kind is not None and children[0].kind != kind)
+            or text[:children[0].opened].strip() or text[end:].strip()
+            or root.keys or any(record[0] != "entry" for record in local)):
+        return False
+    stack = children
+    while stack:
+        frame = stack.pop()
+        if not frame.closed or frame.properties:
+            return False
+        keys = {}
+        for item, key, colon, tainted in frame.keys:
+            keys.setdefault(item, []).append((key, colon, tainted))
+        for at, (start, stop, found) in enumerate(frame.items):
+            if not text[start:stop].strip():
+                if keys.get(at) or found:
+                    return False
+                continue
+            if len(found) > 1 or (found and text[found[0].end:stop].strip()):
+                return False
+            mine = keys.get(at, [])
+            if frame.kind == "{":
+                if len(mine) != 1 or mine[0][2]:
+                    return False
+                value = mine[0][1]
+            elif mine:
+                return False
+            else:
+                value = start
+            if found:
+                if text[value:found[0].opened].strip():
+                    return False
+            elif not _readable_scalar(text[value:stop]):
+                return False
+            stack.extend(found)
+    return True
+
+
+def _clean_flow_mapping(text):
+    """Repair30, keys judged in repair31: one flow mapping the scan reads whole. This is the
+    flow value judgment above with a mapping owed at the root, so its words are true of keys
+    as well as values: an alias, merge, escape bearing, spaced, tight, anchored, tagged, or
+    explicit key is not clean, whatever it names."""
+    return _clean_flow_value(text, "{")
+
+
+def _accounted_document(lines):
+    """Repair31, sole in repair32: every line and node of one fallback candidate, accounted once.
+
+    The one shared classification, recovery decision, and flow state machine read the lines;
+    no second grammar stands here. Each line lands in exactly one account: readable evidence,
+    non placement content read whole, or blocking evidence, and this answers False for the
+    blocking account. A section body is judged in the one form it takes whether or not a dash
+    ever arrives, a clean scalar or plain prose body, a clean flow root, a dash sequence, or a
+    block mapping read whole, and mixed forms, an alias or merge body, a duplicated known key
+    in any mapping, a stray line, and any line no account consumed block on their own lines.
+    Tab indentation is blocking, never invisible and never a widened grammar, exports keeping
+    the plain refusal the existing grammar already makes. Block mapping keys are the bare keys
+    the block parser reads; clean quoted keys with no escape stay readable in flow, where the
+    one key judgment reads them. An unknown key subtree is traversed on the same explicit
+    stack as a section, however deep, never skipped with its deeper lines, and ambiguity is
+    one judgment over every block and flow mapping on the existing known key set, a duplicated
+    unknown key stopping nothing. Repair32: no other section collector speaks beside this
+    accounting. A block sequence under an accounted key is that key's value here at every
+    nesting, a key column sequence included, never dash blocks after stray content, and the
+    stray, mixed, duplicated, alias, merge, tab, unread, and unplaceable forms a collector
+    once caught by later dash state block here on their own lines. The census placement
+    evidence stands beside this account for entries and unread placement, and exports and
+    reexports keep their existing plain refusal grammar; no content before a dash, first dash
+    column, or later dash state anywhere decides eligibility.
+
+    A valued key accounts for its continuations. The prose and structure line is drawn in the
+    shared classification: a block scalar body, a quoted scalar body up to its own close, and
+    plain multiline prose whose valued line and deeper lines hold no mapping indicator under
+    the one plain scalar judgment and whose deeper lines are bare plain lines stating no dash,
+    mapping, flow, quoted, explicit, alias, or merge node are scalar text read whole, fake placement
+    and dash text inside a block or quoted body included. Any deeper line the classification
+    reads as structure, and any deeper line at all after a closed flow, quoted, or block
+    scalar value, is structure a closed key may not swallow. An alias or a node property
+    standing as a value is unread even with no deeper lines, a block scalar header's own
+    properties aside, because that body is scalar text either way. An empty unknown key is
+    non placement content; an empty dash item, a bare flow list item, a nested dash, and an
+    explicit key fit no account and block, named here."""
+    entries, i = [], 0
+
+    def indent_of(line):
+        return len(line) - len(line.lstrip(" \t"))
+
+    def consume(kind, text, owner, opened):
+        # (empty, plain, or closed, flow kind or None), or None for blocking. The line index
+        # is the caller's, advanced here over exactly the lines this node owns.
+        nonlocal i
+        if kind == "scalar":
+            while i < len(lines) and indent_of(lines[i]) > owner:
+                i += 1
+            return "closed", None
+        if kind in ("flow", "quoted"):
+            context, parts, start = _FlowContext(), [text], i
+            context.feed(text)
+            if context.is_open():
+                def feed(more):
+                    context.feed("\n" + more.strip())
+                    return more.strip()
+                i, span, unclosed = _open_stretch(lines, i, context, opened, feed)
+                if unclosed or (kind == "flow" and any(
+                        "\t" in more[:indent_of(more)] for more in lines[start:i])):
+                    return None
+                parts.extend(span)
+            whole = "\n".join(parts).strip()
+            if kind == "flow":
+                return ("closed", whole[:1]) if _clean_flow_value(whole) else None
+            return ("closed", None) if isinstance(_quoted_item(whole), str) else None
+        if kind == "plain":
+            return ("plain", None) if _readable_scalar(text) and text.strip() else None
+        return None
+
+    def valued(info, text, owner, opened):
+        nonlocal i
+        if info["value_properties"] and info["value_kind"] != "scalar":
+            return None
+        if info["value_kind"] != "empty":
+            return consume(info["value_kind"], text, owner, opened)
+        following = _following_node(lines, i, owner)
+        if following is None:
+            return "empty", None
+        at, node, props = following
+        if node["value_kind"] != "scalar" and node["indent"] <= owner:
+            return "empty", None
+        if "\t" in lines[at][:indent_of(lines[at])] or (props and node["value_kind"] != "scalar"):
+            return None
+        i = at + 1
+        return consume(node["value_kind"], lines[at].strip(), owner, node["indent"])
+
+    while i < len(lines):
+        line, info = lines[i], _classify_block_line(lines[i])
+        i += 1
+        if info["marker"] and info["kind"] == "marker":
+            continue
+        if ("\t" in line[:indent_of(line)] or info["explicit"] or info["dashes"] > 1
+                or info["properties"] or info["kind"] == "explicit value"):
+            return False
+        if info["kind"] == "mapping":
+            raw = line[info["key_pos"]:info["colon"]]
+            if (re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", raw) is None or info["tight"]
+                    or (info["colon"] + 1 < len(line) and line[info["colon"] + 1] not in " \t")):
+                return False
+            got = valued(info, line[info["value_pos"]:].strip(), info["owner"], info["indent"])
+            if got is None:
+                return False
+            entries.append(("mapping", info["owner"], info["last_dash"], info["key"], got[0]))
+        elif info["dashes"]:
+            if info["kind"] not in ("node", "empty"):
+                return False
+            got = valued(info, line[info["content_pos"]:].strip(), info["last_dash"],
+                         info["indent"])
+            if got is None or got[1] == "[":
+                return False
+            entries.append(("dash", info["last_dash"], info["last_dash"], None, got[0]))
+        elif info["kind"] == "node" and info["value_kind"] == "plain":
+            if info["value_properties"] or not _readable_scalar(line[info["content_pos"]:]):
+                return False
+            entries.append(("bare", info["indent"], None, None, "plain"))
+        else:
+            return False
+
+    stack, pending, at = [["map", 0, set()]], None, 0
+    while at < len(entries):
+        kind, col, dash, key, state = entries[at]
+        start = dash if dash is not None else col
+        if pending is not None:
+            whose, owner = pending
+            if whose == "key" and dash is not None and dash >= owner:
+                stack.append(["seq", dash, set()])
+            elif kind == "mapping" and dash is None and col > owner:
+                stack.append(["map", col, set()])
+            elif kind == "bare" and col > owner:
+                stack.append(["prose", owner, set()])
+            elif whose == "dash":
+                return False
+            pending = None
+            continue
+        if not stack:
+            return False
+        frame = stack[-1]
+        if frame[0] in ("prose", "closed"):
+            if start > frame[1]:
+                if frame[0] == "closed" or kind != "bare":
+                    return False
+                at += 1
+            else:
+                stack.pop()
+            continue
+        if frame[0] == "seq":
+            if dash is not None and dash == frame[1]:
+                at += 1
+                if kind == "mapping":
+                    stack.append(["map", col, set()])
+                    at -= 1
+                    entries[at] = (kind, col, None, key, state)
+                elif state == "empty":
+                    pending = ("dash", dash)
+                else:
+                    stack.append(["prose" if state == "plain" else state, dash, set()])
+            elif start <= frame[1] and dash != frame[1]:
+                stack.pop()
+            else:
+                return False
+            continue
+        if kind == "mapping" and dash is None and col == frame[1]:
+            if key in _TBD_KEYS and key in frame[2]:
+                return False
+            frame[2].add(key)
+            at += 1
+            if state == "empty":
+                pending = ("key", col)
+            else:
+                stack.append(["prose" if state == "plain" else state, col, set()])
+        elif start < frame[1]:
+            stack.pop()
+        else:
+            return False
+    return pending is None or pending[0] == "key"
+
 
 def _census_name(text, limit=120):
     """A key, entry, tag, or stub path as the census prints it: as written when it is plain
@@ -1847,6 +2457,7 @@ class _StubCensus:
         self.sections = {}
         self.unplaced = collections.Counter()
         self.unplaced_file_placed = 0
+        self.fallback_blocks = 0
         self.known_keys = collections.Counter()
         self.other_keys = collections.Counter()
         self.forms = collections.Counter()
@@ -1855,7 +2466,7 @@ class _StubCensus:
         self._pending = None
 
     _COUNTED = ("stubs", "documents", "loaded", "versions", "tags", "top_keys", "file_place",
-                "block_place", "sections", "unplaced", "unplaced_file_placed", "known_keys",
+                "block_place", "sections", "unplaced", "unplaced_file_placed", "fallback_blocks", "known_keys",
                 "other_keys", "forms", "yields", "sentinel_stubs")
 
     def _rel(self, path):
@@ -1891,7 +2502,7 @@ class _StubCensus:
             # placement counts come from the whole stub scan in placement(), repair20.
             doc_place.setdefault(doc, []).append((key, e))
 
-    def block(self, section, lists, info, placed, file_entries):
+    def block(self, section, lists, info, placed, file_entries, fallback=False):
         counts = self.sections.setdefault(section, [0, 0])
         counts[0] += 1
         for key, form in info.get("forms", ()):
@@ -1901,6 +2512,8 @@ class _StubCensus:
             self.other_keys[key] += 1
         if placed:
             counts[1] += 1
+            if fallback:
+                self.fallback_blocks += 1
             return
         if info.get("ambiguous"):
             reason = "a known key stated twice made it ambiguous"
@@ -1976,7 +2589,14 @@ class _StubCensus:
                    "section, undefineds and reexported libraries, mixed and nested lists "
                    f"included: {self._listing(self.block_place, every=True)}")
         out.append("  a block is placed only by its own targets entry arm64-ios exactly or arm64-ios "
-                   "with a numeric version only, or its own archs entry arm64 exactly")
+                   "with a numeric version only, or its own archs entry arm64 exactly; repair28 "
+                   "as repair32 accounts it whole in one judgment, in a tbd-version 4 document whose file level "
+                   "targets hold arm64e-ios exactly and that states no accepted arm64 entry anywhere "
+                   "gate visible, no ambiguous block or mapping, no unread targets or archs key, "
+                   "and no line or node unaccounted or blocking, a plain scalar holding a mapping indicator included, a block whose "
+                   "only placement key is targets holding "
+                   "arm64e-ios exactly is placed too, arm64e.x1-ios never places alone; "
+                   f"fallback blocks placed: {self.fallback_blocks}")
         if self.sections:
             out.append("  blocks: " + "; ".join(
                 f"{_census_name(name)} {read} read, {placed} placed, {read - placed} unplaced"
@@ -2021,8 +2641,18 @@ def _sdk_tokens_read(sdk, census):
     carrying only a numeric version, or its own archs list holds the exact entry arm64; a block
     stating both must satisfy both. Nothing defaults
     to arm64: an unplaced block, a bare list before any section or outside a block, file level
-    placement a block does not restate, armv7-ios, arm64e-ios, arm64-ios-simulator, and
-    x86_64 all contribute nothing. Comments are stripped first, an unquoted apostrophe included, and
+    placement a block does not restate, armv7-ios, arm64-ios-simulator, and x86_64 all
+    contribute nothing, and arm64e-ios places only under the repair28 document rule as repair32
+    accounts it whole in one judgment in the module words, once per document from the parsed file level entries,
+    the parsed blocks, the parser info record of the exports and reexports blocks, the
+    whole accounting of every line and node, and the census placement scan of that
+    document: tbd-version 4, file level arm64e-ios exactly, no accepted arm64 entry anywhere
+    gate visible in any section or placement form, no ambiguity, no unread targets or archs
+    key, and no line or node unaccounted or blocking, a plain scalar holding a mapping
+    indicator anywhere in it included and no other section collector judging beside the
+    accounting, the
+    block restating arm64e-ios exactly as
+    its only placement key, arm64e.x1-ios never alone. Comments are stripped first, an unquoted apostrophe included, and
     only keys at a block's own indentation are read, each other key skipped with its whole value,
     so a comment, a quoted or plain scalar, a flow or nested mapping, a block scalar, a nested
     sequence, and a duplicated known key each export and place nothing. This is the tapi shape,
@@ -2095,6 +2725,14 @@ def _sdk_tokens_read(sdk, census):
             # or refused; file level placement is counted, never inherited.
             doc, doc_seen, doc_version, doc_tag, doc_place = 0, set(), {}, {}, {}
             block_docs, file_list = [], None
+            # Repair29, one judgment in repair32: each document's own lines, for the census
+            # placement scan and the whole document accounting of that one document. No other
+            # section collector stands here, so no content before a dash, first dash column,
+            # or later dash state can judge a mapping, subtree, or sequence the accounting
+            # has already read, in either direction. A block in another section exports
+            # nothing here and refuses nothing; its lines speak to eligibility only through
+            # that accounting and the census evidence beside it.
+            doc_lines = {}
             for line in text.splitlines():
                 if not line.strip():
                     continue
@@ -2128,6 +2766,7 @@ def _sdk_tokens_read(sdk, census):
                         "the document before it or read it as a document of its own."
                     )
                 doc_seen.add(doc)
+                doc_lines.setdefault(doc, []).append(line)
                 if line.startswith('{'):
                     raise SystemExit(
                         f"FAIL CLOSED: the SDK stub {path} holds a flow or JSON document, a shape "
@@ -2237,6 +2876,17 @@ def _sdk_tokens_read(sdk, census):
                     current.append(line)
             stub_toks = set()
             placed_blocks = 0
+            # Repair28: every block is parsed, and any refusal raised, before any block is
+            # placed, because the arm64e document rule must see the whole document first, a
+            # later block included. Repair29, one judgment in repair32: a candidate document
+            # is read once by the census placement scan itself, evidence asked for, the whole
+            # document accounting standing in that same evidence, so eligibility sees every
+            # section and placement form the census can print, every placement key stated and
+            # unread, and every line the accounting blocks, with no other section collector
+            # record beside it. The parser info records below are the exports and reexports
+            # blocks only, the existing plain refusal grammar. A refused stub's pending
+            # census rolls back whole either way, so no count changes.
+            parsed_blocks = []
             for block, (block_doc, block_section) in zip(blocks, block_docs):
                 info = {}
                 lists = _tbd_lists(block, info)
@@ -2248,12 +2898,28 @@ def _sdk_tokens_read(sdk, census):
                         "refusing the whole stub rather than reading the blocks after it "
                         "as exports."
                     )
+                parsed_blocks.append((block_doc, block_section, lists, info))
+            arm64e_docs = set()
+            for d in doc_seen:
+                evidence = []
+                if doc_version.get(d) == "4" and ("targets", "arm64e-ios") in doc_place.get(d, ()):
+                    _placement_entries("\n".join(doc_lines.get(d, ())), evidence)
+                if _arm64e_document(
+                        doc_version.get(d), doc_place.get(d, ()),
+                        [lists for bd, _, lists, _ in parsed_blocks if bd == d],
+                        [info for bd, _, _, info in parsed_blocks if bd == d], evidence):
+                    arm64e_docs.add(d)
+            for block_doc, block_section, lists, info in parsed_blocks:
                 placed = None
                 for key, entries in lists:
                     if key in ('targets', 'archs'):
                         mine = any(_entry_places(key, e) for e in entries)
                         placed = mine if placed is None else (placed and mine)
-                census.block(block_section, lists, info, placed, doc_place.get(block_doc, ()))
+                fallback = bool(not placed and placed is not None and block_doc in arm64e_docs
+                                and _arm64e_block_places(lists, info))
+                if fallback:
+                    placed = True
+                census.block(block_section, lists, info, placed, doc_place.get(block_doc, ()), fallback)
                 if not placed:
                     continue
                 placed_blocks += 1

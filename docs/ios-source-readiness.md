@@ -343,14 +343,95 @@ produce one auditable artifact set. Whether a real runner does so is unproved, b
    only a numeric version such as arm64-ios27.2 (repair19), or its own older archs list holds
    the exact entry arm64, both when it states both: an unplaced block, a bare list before any
    section, a list in a comment, file level placement a block does not restate, and armv7,
-   arm64e, simulator, Mac Catalyst, and macOS blocks contribute nothing, a versioned simulator or
+   simulator, Mac Catalyst, and macOS blocks contribute nothing, and an arm64e block
+   contributes only under the repair28 document rule below, a versioned simulator or
    macabi spelling included, and no unplaced list defaults to arm64. File level placement is
    never inherited because tapi does not inherit it: its version 4 reader requires targets on
    every export, reexport, and undefined section, skips a section whose targets are empty, and
    adds a section's symbols for that section's own targets only (llvm/lib/TextAPI/TextStub.cpp,
    MappingTraits<SymbolSection> and NormalizedTBD_V4::denormalize). That same open source reader
    reads no versioned target spelling at all; the versioned rule stands by the repair19 brief as
-   one candidate the census can confirm or rule out, strictly arm64 iOS device. A JSON stub or one stating tbd-version 5 or later is refused plainly by name,
+   one candidate the census can confirm or rule out, strictly arm64 iOS device.
+   Repair28, from real run 49641808266: the iPhoneOS 27.2 census read 752 stubs and 1,291
+   documents, every document tbd-version 4 stating file level arm64e-ios and arm64e.x1-ios,
+   only 62 stating arm64-ios too, Foundation, libobjc, libswiftCore, and UIKit yielding
+   nothing and all four sentinels absent, fail closed, while that same run compiled and linked
+   the plain arm64 executable against that SDK and archived and exported it. So only a
+   tbd-version 4 document whose parsed file level targets hold arm64e-ios exactly may place a
+   block by its own targets holding arm64e-ios exactly, targets its only placement key.
+   Repair29 decides that eligibility once per document from all gate visible evidence, never
+   from surviving parsed lists alone: the parsed file level entries, the parsed exports and
+   reexports blocks, the parser info record of those blocks, ambiguity, placement keys
+   present, and list forms included, and the census placement scan
+   of that one document, which reads every section, undefineds and reexported libraries
+   included. Fallback fires only when no accepted arm64 entry, targets arm64-ios exactly or
+   with a numeric version only or archs arm64 exactly, appears at file level or in any section
+   in any placement form the gate can see, flow, block sequence, wrapped, quoted, nested, or
+   mixed, when no block is ambiguous in a way the parser records, and when no targets or archs
+   key is stated in an unread form at file level or in any block, scalar, block scalar, nested,
+   mixed, mapping, or empty included, whatever that unread value may name. A placement key
+   this parser cannot read is not evidence that arm64 is absent, and the block being placed
+   counts its placement keys from the parser info record, so an unread archs key beside a clean
+   targets list means targets is not the only placement key. Repair30 makes that accounting
+   whole, after both repair29 audits: every placement key the gate can see, every dash block
+   in every section, and every section line is readable evidence, non placement content read
+   whole, or blocking evidence, and no caller drops a block, section, or placement and lets
+   silence speak for it. A flow placement list is readable only when its own bracket closed
+   it outside any quote, every item is a token the grammar reads whole, an alias item unread
+   exactly as an alias value is, and nothing but a separator or its container close stands
+   after it, inside a flow mapping exactly as standing alone. An other section block the
+   grammar cannot place whole stops the fallback for that document, a stray line beside an
+   ambiguity included, while a clean flow mapping block and a plain or closed quoted scalar
+   sequence item, allowable clients and flags included, read whole and stop nothing, and a
+   duplicated known key inside a flow mapping is ambiguous. Dash content under a valued key,
+   plain, quoted, alias, flow, anchor, or tag alike, blocks whatever it names, another key's
+   block scalar or quoted scalar body staying scalar text, and an unclosed stretch blocks.
+   Exports and reexports still refuse the stub plainly where the existing grammar refuses,
+   and stopping the fallback keeps clean strict arm64 blocks whole. Adding malformed content
+   can never make the gate more permissive. Repair31 extends that one invariant over the
+   document, not only over the blocks the collectors recognize, after both repair30 audits:
+   every line and every node of a fallback candidate is accounted exactly once as readable
+   evidence, non placement content read whole, or blocking evidence. A section body is judged
+   in the one form it takes whether or not a dash ever arrives, mixed forms, an alias or merge
+   body, a duplicated known key, and a stray line blocking on their own lines; tab indentation
+   blocks rather than standing invisible, exports keeping its plain refusal; every key token
+   at every mapping level must be a key the grammar reads whole, an alias, merge, double quoted
+   escape, spaced, tight, anchored, tagged, or explicit key unread whatever it names, with no
+   decoder added and clean quoted flow keys with no escape readable; every flow value is judged
+   at its root in the one scan, trailing junk and an alias item blocking there exactly as in a
+   placement list; a valued key accounts for its continuations, plain prose staying prose only
+   while its deeper lines are bare plain lines stating no structure in the shared
+   classification, block and quoted scalar bodies staying scalar text; and an unknown key
+   subtree is traversed however deep, ambiguity one judgment over every block and flow mapping
+   on the existing known key set, a duplicated unknown key stopping nothing. Removing a later
+   dash can never make blocked lines clean, and stopping the fallback keeps clean strict arm64
+   blocks whole. Repair32 finishes that accounting as the one judgment, after both repair31
+   audits. The older other section collector adds no blocking record, and no content before a
+   dash, first dash column, or later dash state decides eligibility; other sections reach the
+   decision only through the document accounting and the census placement evidence beside it,
+   exports and reexports keeping the existing plain refusal grammar. A block sequence standing
+   as the value of an accounted key is that key's value at every nesting, a key column sequence
+   included, so flow and block sequence spellings of the same clean mapping or nested subtree
+   load with the same exact count, while stray content, mapping lines beside dash blocks at the
+   same level, and the arm64, duplicated, alias, merge, tab, unread, and unplaceable siblings
+   block on their own lines in the accounting. A plain scalar is read whole only when no mapping
+   indicator stands anywhere in it, by the one shared colon rule: a colon with separation after
+   it, a colon at the text end after comment stripping, a colon before a separator or a
+   container or quote opener or close, or a colon with separation before it, whatever it names and in a
+   valued key, a section body, a sequence or flow item or value, and a continuation alike, never
+   by a look for a placement spelling first. A tight colon followed immediately by an ordinary
+   scalar character, a URL, a time or ratio spelling, and a tight colon word included, and
+   brackets holding no such indicator stay scalar text. Plain prose is prose only while none of
+   its lines, the valued key line included, states structure; comments and block and quoted
+   scalar bodies are not plain scalars, and no structural meaning is read from them. Comments and prose stay non
+   evidence: arm64 in a comment, in install name prose, inside another key's scalar, in a
+   quoted list fake, or as a symbol name stops nothing and loads nothing. A document stating
+   arm64 anywhere gate visible keeps the strict rule whole, clean readable arm64 blocks
+   included, and evidence in one document neither poisons nor lends eligibility to the next,
+   arm64e.x1-ios never places alone, versioned arm64e and archs arm64e contribute nothing,
+   file level placement is still never inherited, no allowlist or symbol exception is added,
+   and the census counts fallback blocks placed. That is evidence about how this SDK presents
+   its iOS device interface, not a claim that arm64 and arm64e binaries are interchangeable. A JSON stub or one stating tbd-version 5 or later is refused plainly by name,
    because this parser does not read that shape. Only a directory component ending in .app is
    an app bundle, so a resource file of that name is no second app, and the built folder walk
    lists directories as entries, so an empty nested Other.app folder counts there exactly as

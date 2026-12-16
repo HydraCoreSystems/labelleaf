@@ -346,15 +346,19 @@ describe("file level placement is never inherited, and the census names it", () 
       simulatorFile: one(v4(unplaced, "[ arm64-ios-simulator ]")),
       arm64eFile: one(v4(unplaced, "[ arm64e-ios ]")),
       archsFile: one(`archs: [ arm64 ]\nplatform: ios\n${unplaced}`),
-      // A simulator or arm64e document with placed blocks of its own exports nothing either.
+      // A simulator document with placed blocks of its own exports nothing either. Repair28:
+      // the arm64e document below is the real iPhoneOS 27.2 presentation, tbd-version 4, file
+      // level arm64e-ios, no arm64 anywhere, so its own arm64e block now loads; that one
+      // answer is corrected by the real census, every other case here stands.
       simulatorPlaced: one(v4("exports:\n  - targets: [ arm64-ios-simulator ]\n    symbols: [ _probe_symbol ]\n",
         "[ arm64-ios-simulator ]")),
       arm64ePlaced: one(v4("exports:\n  - targets:\n      - arm64e-ios\n    symbols: [ _probe_symbol ]\n", "[ arm64e-ios ]")),
     });
     for (const [name, r] of Object.entries(got)) {
       expect(r.ok, `${name}: ${r.message}`).toBe(true);
-      expect(r.tokens, name).toEqual([]);
+      if (name !== "arm64ePlaced") expect(r.tokens, name).toEqual([]);
     }
+    expect(got.arm64ePlaced.tokens).toEqual(["_probe_symbol"]);
     const line = (r: Read) => r.census.find((l) => l.includes("in a document whose file level placement holds an accepted entry"));
     expect(line(got.deviceFile)).toContain(": 2 (file level placement is never inherited, as in tapi)");
     expect(line(got.versionedFile)).toContain(": 2 (");
@@ -584,7 +588,7 @@ const CENSUS_LINES: string[] = [
   "  top level keys, per document: exports x5, targets x5, tbd-version x5, install-name x2, archs x1, platform x1, reexports x1",
   "  file level placement entries, every distinct targets and archs entry: arm64-ios x5, arm64 x1, arm64e-ios x1",
   "  block placement entries, every distinct targets and archs entry in every section, undefineds and reexported libraries, mixed and nested lists included: arm64-ios x4, arm64 x1, arm64-ios27.2 x1, arm64e-ios x1, x86_64 x1",
-  "  a block is placed only by its own targets entry arm64-ios exactly or arm64-ios with a numeric version only, or its own archs entry arm64 exactly",
+  "  a block is placed only by its own targets entry arm64-ios exactly or arm64-ios with a numeric version only, or its own archs entry arm64 exactly; repair28 as repair32 accounts it whole in one judgment, in a tbd-version 4 document whose file level targets hold arm64e-ios exactly and that states no accepted arm64 entry anywhere gate visible, no ambiguous block or mapping, no unread targets or archs key, and no line or node unaccounted or blocking, a plain scalar holding a mapping indicator included, a block whose only placement key is targets holding arm64e-ios exactly is placed too, arm64e.x1-ios never places alone; fallback blocks placed: 0",
   "  blocks: exports 8 read, 4 placed, 4 unplaced; reexports 1 read, 1 placed, 0 unplaced",
   "  unplaced blocks by the reason they contributed nothing: a known key stated twice made it ambiguous x1, it states no targets or archs of its own x1, its archs hold no arm64 x1, its targets hold no accepted entry x1",
   "  unplaced blocks stating no placement of their own in a document whose file level placement holds an accepted entry: 1 (file level placement is never inherited, as in tapi)",

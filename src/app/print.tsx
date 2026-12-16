@@ -95,7 +95,11 @@ export default function PrintScreen() {
     setBusy(true);
     try {
       const built = await buildLabelPdf({ template, offsets, items: items.map(toLabelContent), startSlot: plan.startSlot });
-      const result = await printPdf(built.bytes, plan.sheets.map((s) => s.filledSlots.length));
+      // A free run is counted, so its iPhone dialog hides copies and page range. A subscriber keeps them.
+      const result = await printPdf(built.bytes, {
+        perPage: plan.sheets.map((s) => s.filledSlots.length),
+        countedFree: !unlimited,
+      });
       // Counted only for a finished print. On an iPhone that is now. On Android the job is followed and
       // counted if and when it completes.
       recordPrint(result, labels, { count: (n) => countLabels(n), follow: followPrint });

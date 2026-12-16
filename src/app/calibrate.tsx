@@ -31,7 +31,8 @@ export default function CalibrateScreen() {
     setBusy(true);
     try {
       const built = await buildCalibrationPdf({ template, offsets, heading: COPY.calibrate.heading });
-      await printPdf(built.bytes);
+      // Setup, not labels. Never counted, so the dialog keeps its system controls.
+      await printPdf(built.bytes, { countedFree: false });
     } catch {
       setError(COPY.calibrate.failed);
     } finally {

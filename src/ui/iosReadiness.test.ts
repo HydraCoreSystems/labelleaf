@@ -25,7 +25,9 @@ describe("the iOS config in app.json", () => {
   });
 
   it("keeps a numeric build number that is not bumped without App Store Connect", () => {
-    expect(app.ios.buildNumber).toBe("2");
+    // Build 2 was built, failed its IPA audit on iPhone print copies, and was never uploaded.
+    // Build 3 keeps the repaired build from sharing a number with that exact IPA.
+    expect(app.ios.buildNumber).toBe("3");
     expect(/^\d+$/.test(app.ios.buildNumber)).toBe(true);
   });
 

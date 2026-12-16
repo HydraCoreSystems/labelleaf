@@ -66,17 +66,20 @@ still never inherited, because tapi's own reader does not inherit it. Whether th
 shows it.
 
 Desk facts of December 14, 2026, taken as written and not rechecked here: Android build 4 is live on
-Google Play. App Store Connect holds version 1.1.0 as REJECTED with only iOS build 1, so source build 2
-is higher. The Apple record of November 23, 2026 asked where the purchases live and asked for a physical
+Google Play. App Store Connect holds version 1.1.0 as REJECTED with only iOS build 1. Source build 2 was
+built later, failed its IPA audit on iPhone print copies, and was never uploaded, so source now
+carries build 3 and no repaired build shares a number with that exact IPA. The Apple record of
+November 23, 2026 asked where the purchases live and asked for a physical
 device hardware demonstration video. The video is Phil's work on real hardware. Nothing here claims that
 video exists, and no step in this source can produce it.
 
 ## The gate that is fail closed
 
-`app.json` holds `ios.buildNumber` `"2"`. Source alone cannot know which iOS build numbers App Store
+`app.json` holds `ios.buildNumber` `"3"`. Source alone cannot know which iOS build numbers App Store
 Connect holds, so no number is written into this repository as permanent truth:
 
-1. The build number is not bumped in this source change.
+1. The build number was bumped once, from 2 to 3, because the exact build 2 IPA failed its audit
+   and was never uploaded. No other number is assumed here.
 2. `.github/workflows/ios-build.yml` takes a required input, `store_build_number`, and runs
    `scripts/ios-source-verify.sh <that number>` before prebuild. Its `build_number` input is also
    required with no default, the same as the screenshot workflow, and must match `ios.buildNumber`,
@@ -758,7 +761,7 @@ here claims one does.
 
 ## Proved by reading this source
 
-1. Bundle id, version 1.1.0, iOS build number 2, `supportsTablet` false and
+1. Bundle id, version 1.1.0, iOS build number 3, `supportsTablet` false and
    `ITSAppUsesNonExemptEncryption` false in `app.json`.
 2. No `ios/` folder in the tree. Expo generates it from `app.json` and the config plugins, so no hand
    edited native project can drift.
@@ -773,7 +776,10 @@ here claims one does.
 5. The purchase error listener reports a refused purchase to the screen and stays silent on a cancel. A
    failed purchase grants nothing.
 6. The Android print adapter answers the print system exactly once, honors page ranges, and fails
-   closed. iOS printing is unchanged: `expo-print` with the exact size PDF through the system dialog.
+   closed. iOS printing goes through the local print module with the exact size PDF: a counted
+   free run hides the system dialog copies and page range controls, a paid run and calibration keep
+   them, and a cancel, an error, or a missing native module counts nothing. There is no fallback
+   dialog. Whether the controls are hidden on a real iPhone stays phone proof, below.
 
 ## Not proved by this report, and not claimed
 
@@ -817,7 +823,7 @@ Every residual below stays unproved. Even a clear machinery audit proves none of
 |---|---|---|
 | Read the highest iOS build number | desk | App Store Connect |
 | Start the build workflow with that number, upload off | desk or CI | GitHub Actions |
-| Start the screenshot workflow with build number 2 | desk or CI | GitHub Actions |
+| Start the screenshot workflow with build number 3 | desk or CI | GitHub Actions |
 | `scripts/ios-source-verify.sh <number>` by hand | desk | this source |
 | iPhone launch, purchase, restore, print | desk | a real phone |
 | Hardware demonstration video | Phil | real hardware |

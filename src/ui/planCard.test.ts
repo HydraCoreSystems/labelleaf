@@ -106,9 +106,9 @@ describe("two taps from a fresh install to the paywall", () => {
     expect(COPY.paywall.body(0, null)).toContain("were free");
   });
 
-  it("holds the build number at 2 with the version still 1.1.0", () => {
+  it("holds the build number at 3 with the version still 1.1.0", () => {
     const app = JSON.parse(readFileSync(join(__dirname, "..", "..", "app.json"), "utf8")).expo;
     expect(app.version).toBe("1.1.0");
-    expect(app.ios.buildNumber).toBe("2");
+    expect(app.ios.buildNumber).toBe("3");
   });
 });

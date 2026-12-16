@@ -4,7 +4,9 @@
  *
  * WHAT COUNTS. A printed label is one label cell filled in a run that printed.
  * - The count goes up once. On an iPhone, after the print dialog finishes without being cancelled or
- *   failing. On Android, only when the print job itself reports completed (see printJobs.ts).
+ *   failing, and a counted free dialog hides the copies and page range controls so the gated run is
+ *   the run that prints, once and whole. On Android, only when the print job itself reports completed
+ *   (see printJobs.ts), at the copies and pages its report names.
  * - A run of 12 labels counts 12, however many sheets it spans.
  * - Blank slots before the start slot do not count.
  * - A cancelled print, a failed print, and a sheet that never built do not count.

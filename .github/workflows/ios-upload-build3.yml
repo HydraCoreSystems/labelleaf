@@ -1,0 +1,384 @@
+name: iOS Upload Build 3 Only
+
+# LabelLeaf build 3 only. Sends Apple the exact IPA run 49735897581 kept and both blind
+# audits cleared for upload consideration. It never builds, never checks out source, and
+# never submits. There are no inputs on purpose: the run, the commit, the gated artifact,
+# both hashes, both sizes, the identity, and the App Store Connect app are pinned below,
+# so no dispatch choice can point this route at other bytes. It refuses the ungated
+# artifact by name, any zip or IPA hash but the audited hashes, and any App Store Connect
+# state but the one build, build 1, read fresh inside this run before the upload.
+# Repository secrets are named here only and are used inside GitHub Actions only.
+# This file lands on main alone, because GitHub only registers a manual workflow that
+# is on the default branch. It checks out nothing, so the audited labelleaf-vc4 branch
+# stays byte for byte at the pinned commit and no source anywhere is touched.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: labelleaf-build3-upload
+  cancel-in-progress: false
+
+env:
+  EXPECTED_REPO: HydraCoreSystems/labelleaf
+  EXPECTED_REF: refs/heads/main
+  RUN_ID: "49735897581"
+  EXPECTED_COMMIT: 737403945bf5346c2bec747a2b422221f4a66272
+  ARTIFACT_NAME: labelleaf-build-3
+  ARTIFACT_ZIP_SHA256: 8f82090b99daf505f4acdfd29e7c4a0e6d7d2f0dab6352e1eac8a7fd20ba61da
+  ARTIFACT_ZIP_BYTES: "22565825"
+  IPA_SHA256: 1ff69f3ecaccdaaa3b0e5036b010adbac8149a756a4bfedd9939cb41c2d757a2
+  IPA_BYTES: "22806842"
+  BUNDLE_ID: com.gatheringmoss.labelleaf
+  APP_VERSION: "1.1.0"
+  BUILD_NUMBER: "3"
+  ASC_APP_ID: "6832112416"
+  ASC_EXPECTED_BUILD: "1"
+
+jobs:
+  upload:
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - name: Refuse any other repository, branch, or event
+        env:
+          ACTUAL_REPO: ${{ github.repository }}
+          ACTUAL_REF: ${{ github.ref }}
+          ACTUAL_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$ACTUAL_REPO" != "$EXPECTED_REPO" ]; then
+            echo "::error::Repository is $ACTUAL_REPO, not $EXPECTED_REPO. Nothing is uploaded." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_REF" != "$EXPECTED_REF" ]; then
+            echo "::error::Ref is $ACTUAL_REF, not $EXPECTED_REF. Nothing is uploaded." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_EVENT" != "workflow_dispatch" ]; then
+            echo "::error::Event is $ACTUAL_EVENT, not a manual dispatch. Nothing is uploaded." >&2
+            exit 1
+          fi
+          echo "Manual dispatch on $EXPECTED_REPO $EXPECTED_REF. Build 3 pinned bytes only."
+
+      - name: Select newest stable Xcode on the image, same as the build
+        run: |
+          set -euo pipefail
+          # Same selection the build workflow makes, so the send tool here is known and
+          # recorded instead of whatever the runner defaults to. The or true is only for
+          # the search pipeline: a missing glob or no grep match under pipefail would
+          # otherwise end the step before the plain message below. An empty result still
+          # fails closed there.
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '^/Applications/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -n 1 || true)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "No stable Xcode install found on this image" >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          echo "Selected: $XCODE_APP"
+          # Never pipe into head or grep -q under pipefail: they close the pipe early, a
+          # producer that writes again dies on SIGPIPE, and the step exits 141 on a race.
+          VERSION_OUTPUT="$(xcodebuild -version)"
+          printf '%s\n' "$VERSION_OUTPUT"
+          VERSION_LINE="${VERSION_OUTPUT%%$'\n'*}"
+          MAJOR="$(printf '%s\n' "$VERSION_LINE" | sed -nE 's/^Xcode ([0-9]+).*/\1/p')"
+          if [ -z "$MAJOR" ]; then
+            echo "::error::could not read the Xcode major version from: $VERSION_LINE" >&2
+            exit 1
+          fi
+          if [ "$MAJOR" -lt 27 ]; then
+            echo "::error::Xcode $MAJOR selected; the audited build was made with Xcode 27 or newer" >&2
+            exit 1
+          fi
+
+      - name: Set up Node 22 for the App Store Connect token only
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Confirm the pinned build run made this artifact on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$EXPECTED_REPO/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
+          python3 - "$RUNNER_TEMP/run.json" <<'PY'
+          import json, os, sys
+          with open(sys.argv[1]) as handle:
+              run = json.load(handle)
+          problems = []
+          if str(run.get("id")) != os.environ["RUN_ID"]:
+              problems.append("run id is %s" % run.get("id"))
+          if run.get("head_sha") != os.environ["EXPECTED_COMMIT"]:
+              problems.append("run head_sha is %s" % run.get("head_sha"))
+          if run.get("conclusion") != "success":
+              problems.append("run conclusion is %s" % run.get("conclusion"))
+          if run.get("status") != "completed":
+              problems.append("run status is %s" % run.get("status"))
+          path = run.get("path")
+          target = ".github/workflows/ios-build.yml"
+          # GitHub documents the run path with the ref after an at sign, for example
+          # .github/workflows/build.yml@main, and the clean path also occurs. Accept
+          # those two exact forms only: the exact target, or the exact target, an at
+          # sign, and a nonempty ref with no whitespace. No ending test, so no
+          # lookalike passes.
+          ref = path[len(target) + 1:] if isinstance(path, str) and path.startswith(target + "@") else None
+          if path != target and not (ref and not any(c.isspace() for c in ref)):
+              problems.append("run workflow is %s" % path)
+          if run.get("event") != "workflow_dispatch":
+              problems.append("run event is %s" % run.get("event"))
+          repo = run.get("repository") or {}
+          if repo.get("full_name") != os.environ["EXPECTED_REPO"]:
+              problems.append("run repository is %s" % repo.get("full_name"))
+          if problems:
+              print("::error::The pinned run is not the audited build: " + "; ".join(problems))
+              sys.exit(1)
+          print("Run %s is a successful manual iOS Build on %s." % (run.get("id"), run["head_sha"]))
+          PY
+
+      - name: Confirm the gated artifact exists once and has not expired
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$EXPECTED_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
+          python3 - "$RUNNER_TEMP/artifacts.json" "$RUNNER_TEMP/artifact-id.txt" <<'PY'
+          import json, os, sys
+          with open(sys.argv[1]) as handle:
+              body = json.load(handle)
+          artifacts = body.get("artifacts")
+          if not isinstance(artifacts, list):
+              print("::error::The artifact answer carries no artifact list. Nothing is uploaded.")
+              sys.exit(1)
+          total = body.get("total_count")
+          if total != len(artifacts):
+              print("::error::The artifact answer is partial: %s of %s. Nothing is uploaded." % (len(artifacts), total))
+              sys.exit(1)
+          want = os.environ["ARTIFACT_NAME"]
+          found = [a for a in artifacts if a.get("name") == want]
+          if len(found) != 1:
+              names = ", ".join(str(a.get("name")) for a in artifacts)
+              print("::error::Expected exactly one gated artifact named %s, found %s. Artifacts found: %s" % (want, len(found), names))
+              sys.exit(1)
+          art = found[0]
+          if art.get("expired") is not False:
+              print("::error::Artifact %s is expired or its expiry is unreadable. Nothing is uploaded." % want)
+              sys.exit(1)
+          artifact_id = art.get("id")
+          if not isinstance(artifact_id, int) or isinstance(artifact_id, bool) or artifact_id <= 0:
+              print("::error::Artifact %s carries no plain positive id. Nothing is uploaded." % want)
+              sys.exit(1)
+          with open(sys.argv[2], "w") as handle:
+              handle.write(str(artifact_id) + "\n")
+          print("Gated artifact %s is present once, id %s, %s bytes by the API." % (want, artifact_id, art.get("size_in_bytes")))
+          PY
+          ARTIFACT_ID="$(cat "$RUNNER_TEMP/artifact-id.txt")"
+          case "$ARTIFACT_ID" in
+            ''|*[!0-9]*) echo "::error::artifact id is not a plain number" >&2; exit 1 ;;
+          esac
+          echo "ARTIFACT_ID=$ARTIFACT_ID" >> "$GITHUB_ENV"
+
+      - name: Download the gated zip and prove every pinned hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/kept" "$RUNNER_TEMP/report"
+          gh api "repos/$EXPECTED_REPO/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/labelleaf-build-3.zip"
+          ZIP_SIZE="$(stat -f %z "$RUNNER_TEMP/labelleaf-build-3.zip")"
+          ZIP_SHA="$(shasum -a 256 "$RUNNER_TEMP/labelleaf-build-3.zip" | awk '{print $1}')"
+          if [ "$ZIP_SIZE" != "$ARTIFACT_ZIP_BYTES" ] || [ "$ZIP_SHA" != "$ARTIFACT_ZIP_SHA256" ]; then
+            echo "::error::Gated zip mismatch. Audited $ARTIFACT_ZIP_BYTES bytes $ARTIFACT_ZIP_SHA256, downloaded $ZIP_SIZE bytes $ZIP_SHA. Nothing is uploaded." >&2
+            exit 1
+          fi
+          # The zip hash is proved before anything is unpacked, so the unpacked tree
+          # can only be the audited tree.
+          unzip -q "$RUNNER_TEMP/labelleaf-build-3.zip" -d "$RUNNER_TEMP/kept"
+          if [ ! -s "$RUNNER_TEMP/kept/LabelLeaf.ipa" ]; then
+            echo "::error::LabelLeaf.ipa is missing or empty in the gated artifact" >&2
+            exit 1
+          fi
+          IPA_SIZE="$(stat -f %z "$RUNNER_TEMP/kept/LabelLeaf.ipa")"
+          ACTUAL_SHA="$(shasum -a 256 "$RUNNER_TEMP/kept/LabelLeaf.ipa" | awk '{print $1}')"
+          if [ "$IPA_SIZE" != "$IPA_BYTES" ] || [ "$ACTUAL_SHA" != "$IPA_SHA256" ]; then
+            echo "::error::IPA mismatch. Audited $IPA_BYTES bytes $IPA_SHA256, artifact is $IPA_SIZE bytes $ACTUAL_SHA. Nothing is uploaded." >&2
+            exit 1
+          fi
+          # The runner hash file covers the IPA and every report, and the symbol gate
+          # report must carry exactly one result line and it is CLEAR, with no FAIL and
+          # no UNRESOLVED anywhere. A mixed report refuses here.
+          cd "$RUNNER_TEMP/kept"
+          shasum -a 256 -c report/SHA256SUMS.txt
+          if ! awk '/^RESULT: CLEAR\./ { clear++ } /^RESULT:/ { result++ } /FAIL|UNRESOLVED/ { bad++ } END { exit !(clear == 1 && result == 1 && bad == 0) }' report/symbol-check.txt; then
+            echo "::error::the kept symbol gate did not clear, so nothing is uploaded" >&2
+            exit 1
+          fi
+          echo "IPA_PATH=$RUNNER_TEMP/kept/LabelLeaf.ipa" >> "$GITHUB_ENV"
+          {
+            echo "file LabelLeaf.ipa"
+            echo "size_bytes $IPA_SIZE"
+            echo "sha256 $ACTUAL_SHA"
+            echo "sha256_matches_audited yes"
+            echo "artifact $ARTIFACT_NAME"
+            echo "artifact_zip_size_bytes $ZIP_SIZE"
+            echo "artifact_zip_sha256 $ZIP_SHA"
+            echo "commit $EXPECTED_COMMIT"
+            echo "build_number $BUILD_NUMBER"
+            echo "build_run_id $RUN_ID"
+          } > "$RUNNER_TEMP/report/upload-record.txt"
+          cat "$RUNNER_TEMP/report/upload-record.txt"
+
+      - name: Read the identity inside the IPA
+        run: |
+          set -euo pipefail
+          python3 - "$IPA_PATH" <<'PY'
+          import os, plistlib, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              names = archive.namelist()
+              plists = [n for n in names if n.startswith("Payload/") and n.endswith(".app/Info.plist") and n.count("/") == 2]
+              if plists != ["Payload/LabelLeaf.app/Info.plist"]:
+                  print("::error::The IPA app plist is %s. Nothing is uploaded." % plists)
+                  sys.exit(1)
+              if "Payload/LabelLeaf.app/embedded.mobileprovision" not in names:
+                  print("::error::The IPA has no embedded provisioning profile. Nothing is uploaded.")
+                  sys.exit(1)
+              plist = plistlib.loads(archive.read(plists[0]))
+          expected = {
+              "CFBundleIdentifier": os.environ["BUNDLE_ID"],
+              "CFBundleShortVersionString": os.environ["APP_VERSION"],
+              "CFBundleVersion": os.environ["BUILD_NUMBER"],
+              "CFBundleExecutable": "LabelLeaf",
+              "UIDeviceFamily": [1],
+          }
+          problems = []
+          for key, want in expected.items():
+              if plist.get(key) != want:
+                  problems.append("%s is %r, expected %r" % (key, plist.get(key), want))
+          if problems:
+              print("::error::IPA identity mismatch: " + "; ".join(problems))
+              sys.exit(1)
+          print("bundle %s version %s build %s executable LabelLeaf iphone_only yes" % (
+              plist["CFBundleIdentifier"], plist["CFBundleShortVersionString"], plist["CFBundleVersion"]))
+          PY
+
+      - name: Read Apple fresh, then upload these exact bytes once
+        env:
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          # Secrets enter only here, after every byte guard has passed. The key file is
+          # removed by the trap on every exit from this step and again by the always
+          # step below. No secret value is printed.
+          KEY_DIR="$HOME/.appstoreconnect/private_keys"
+          KEY_FILE="$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          mkdir -p "$KEY_DIR"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          if [ ! -s "$KEY_FILE" ]; then
+            echo "::error::the stored App Store Connect key decoded empty. Nothing is uploaded." >&2
+            exit 1
+          fi
+          # Short lived ES256 JWT (10 minutes), the same shape the build workflow signs.
+          JWT="$(KEY_FILE="$KEY_FILE" node -e '
+            const crypto = require("crypto");
+            const fs = require("fs");
+            const b64u = (b) => Buffer.from(b).toString("base64url");
+            const now = Math.floor(Date.now() / 1000);
+            const header = { alg: "ES256", kid: process.env.ASC_KEY_ID, typ: "JWT" };
+            const payload = { iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 600, aud: "appstoreconnect-v1" };
+            const input = b64u(JSON.stringify(header)) + "." + b64u(JSON.stringify(payload));
+            const sig = crypto.sign("sha256", Buffer.from(input), {
+              key: fs.readFileSync(process.env.KEY_FILE),
+              dsaEncoding: "ieee-p1363",
+            });
+            process.stdout.write(input + "." + b64u(sig));
+          ')"
+          echo "::add-mask::$JWT"
+          curl -sS --fail-with-body "https://api.appstoreconnect.apple.com/v1/apps/$ASC_APP_ID" \
+            -H "Authorization: Bearer $JWT" \
+            -o "$RUNNER_TEMP/asc-app.json"
+          curl -sS --fail-with-body -G "https://api.appstoreconnect.apple.com/v1/builds" \
+            -H "Authorization: Bearer $JWT" \
+            --data-urlencode "filter[app]=$ASC_APP_ID" \
+            --data-urlencode "limit=200" \
+            -o "$RUNNER_TEMP/asc-builds.json"
+          python3 - "$RUNNER_TEMP/asc-app.json" "$RUNNER_TEMP/asc-builds.json" <<'PY'
+          import json, os, sys
+          with open(sys.argv[1]) as handle:
+              app_body = json.load(handle)
+          with open(sys.argv[2]) as handle:
+              builds_body = json.load(handle)
+          problems = []
+          app = app_body.get("data") or {}
+          if str(app.get("id")) != os.environ["ASC_APP_ID"]:
+              problems.append("app id is %s" % app.get("id"))
+          attrs = app.get("attributes") or {}
+          if attrs.get("bundleId") != os.environ["BUNDLE_ID"]:
+              problems.append("app bundleId is %s" % attrs.get("bundleId"))
+          links = builds_body.get("links") or {}
+          if links.get("next"):
+              problems.append("the build answer carries a next page, so it is not the whole state")
+          builds = builds_body.get("data")
+          if not isinstance(builds, list):
+              problems.append("the build answer carries no build list")
+              builds = []
+          versions = []
+          for build in builds:
+              versions.append(str((build.get("attributes") or {}).get("version")))
+          if versions != [os.environ["ASC_EXPECTED_BUILD"]]:
+              problems.append("App Store Connect holds builds %s, expected exactly build %s and nothing else" % (
+                  versions, os.environ["ASC_EXPECTED_BUILD"]))
+          if problems:
+              print("::error::Fresh Apple state refuses this upload: " + "; ".join(problems))
+              sys.exit(1)
+          print("Fresh Apple state: app %s %s, exactly one build, build %s. Build %s is higher." % (
+              os.environ["ASC_APP_ID"], os.environ["BUNDLE_ID"],
+              os.environ["ASC_EXPECTED_BUILD"], os.environ["BUILD_NUMBER"]))
+          PY
+          rm -f "$RUNNER_TEMP/asc-app.json" "$RUNNER_TEMP/asc-builds.json"
+          # The pinned hash is proved once more on the file the send tool is about to
+          # read, so nothing swapped between the guards and the send can ride along.
+          FINAL_SIZE="$(stat -f %z "$IPA_PATH")"
+          FINAL_SHA="$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')"
+          if [ "$FINAL_SIZE" != "$IPA_BYTES" ] || [ "$FINAL_SHA" != "$IPA_SHA256" ]; then
+            echo "::error::IPA changed before the send. Audited $IPA_BYTES bytes $IPA_SHA256, present $FINAL_SIZE bytes $FINAL_SHA. Nothing is uploaded." >&2
+            exit 1
+          fi
+          # One send, no retry in this workflow. A refusal is read from the log and from
+          # Apple before any human decides anything else, never a blind rerun.
+          set +e
+          xcrun altool --upload-app --type ios \
+            --file "$IPA_PATH" \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/report/altool.txt"
+          STATUS="${PIPESTATUS[0]}"
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::altool refused the upload, exit $STATUS. Read altool.txt and read Apple before any further step. Nothing else was sent." >&2
+            exit "$STATUS"
+          fi
+          echo "uploaded_at $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$RUNNER_TEMP/report/upload-record.txt"
+          echo "Uploaded the pinned build 3 bytes once. Processing is read back from Apple by the desk. Nothing was submitted."
+
+      - name: Keep the upload record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: labelleaf-upload-record-build-3
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Remove the upload key
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" || true
